@@ -113,9 +113,10 @@ export function openGoal(id, { focus } = {}) {
 
     const title = textBox({ value: g().title, label: T.newLabel, k: 'title', cls: 'g-title', oneLine: true, max: 120, onsave: v => v.trim() ? patch({ title: v.trim() }) : undefined });
     title.addEventListener('blur', () => { if (!title.value.trim() && g()) { title.value = g().title; } });
+    const vision = textBox({ value: g().vision, label: T.vision, hint: T.visionHint, max: 300, rows: 2, k: 'vision', onsave: v => patch({ vision: v.trim() }) });
     const where = textBox({ value: g().start, label: T.where, hint: T.whereHint, max: 300, rows: 2, onsave: v => patch({ start: v.trim() }) });
     const note = textBox({ value: g().note, label: T.noteLabel, hint: T.noteHint, max: 200, rows: 2, onsave: v => patch({ note: v.trim() }) });
-    const boxes = [title, where, note];
+    const boxes = [title, vision, where, note];
 
     // photos
     const file = h('input', { type: 'file', accept: 'image/*', multiple: true, class: 'sr', tabindex: -1, 'aria-hidden': 'true', onchange: async () => {
@@ -210,7 +211,7 @@ export function openGoal(id, { focus } = {}) {
       swap(aiEl, x.aiQuestion && h('div', null, h('p', { class: 'question' }, h('strong', null, T.aiAsks + ': '), x.aiQuestion), h('p', { class: 'soft' }, T.aiAfter)));
       where.placeholder = x.aiQuestion ? T.answerHint : T.whereHint;
       againBtn.hidden = !x.aiQuestion || x.status === 'done'; 
-      whereEl.hidden = x.status === 'done';
+      whereEl.hidden = x.status === 'done'; visionEl.hidden = x.status === 'done' && !x.vision;
       hardEl.hidden = x.status === 'done';
       swap(hardEl, choices({ label: T.hard, value: x.difficulty, options: ['easy', 'medium', 'hard'].map(v => ({ value: v, label: T.level[v] })), onpick: v => patch({ difficulty: v }) }));
       logEl.hidden = !x.log.length;
@@ -233,6 +234,7 @@ export function openGoal(id, { focus } = {}) {
     }
     const againBtn = btn(T.copyAgain, { icon: 'copy', onclick: () => { flush(); copyPromptFor([id]); } });
     const whereEl = h('div', { class: 'g-part' }, h('h2', null, T.where), aiEl, where, againBtn);
+    const visionEl = h('div', { class: 'g-part' }, h('h2', null, T.vision), vision);
     const flush = () => boxes.forEach(b => b.flush());
 
     s.onclose = () => {
@@ -243,10 +245,10 @@ export function openGoal(id, { focus } = {}) {
     };
     s.update = () => {
       const x = g(); if (!x) return; if (x.status === 'done') editing = false;
-      title.sync(x.title); where.sync(x.start); note.sync(x.note);
+      title.sync(x.title); vision.sync(x.vision); where.sync(x.start); note.sync(x.note);
       drawPhotos(); drawSteps(); drawOften(); drawWhen(); drawRest();
     };
-    s.body.append(file, photosEl, h('div', { class: 'g-main' }, title, statusEl, alertEl, stepsEl, whereEl, oftenEl, whenEl, hardEl, h('div', { class: 'g-part' }, h('h2', null, T.noteLabel), note), logEl, endEl));
+    s.body.append(file, photosEl, h('div', { class: 'g-main' }, title, statusEl, alertEl, stepsEl, visionEl, whereEl, oftenEl, whenEl, hardEl, h('div', { class: 'g-part' }, h('h2', null, T.noteLabel), note), logEl, endEl));
     s.update();
     if (focus === 'step') s.focus = newStep;
     if (focus === 'date') setTimeout(() => alertEl.querySelector('button')?.click(), 60);

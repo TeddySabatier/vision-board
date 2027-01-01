@@ -55,7 +55,7 @@ function cleanGoal(g) {
     status: ['later', 'now', 'done'].includes(g.status) ? g.status : 'later',
     createdAt: typeof g.createdAt === 'string' && !Number.isNaN(Date.parse(g.createdAt)) ? g.createdAt : stamp(),
     startedAt: date(g.startedAt), deadline: date(g.deadline), doneAt: date(g.doneAt),
-    start: str(g.start), repeat: cleanRepeat(g.repeat),
+    vision: str(g.vision), start: str(g.start), repeat: cleanRepeat(g.repeat),
     steps: (Array.isArray(g.steps) ? g.steps : [])
       .map((s) => (typeof s === 'string' ? { text: s } : s))
       .filter((s) => obj(s) && str(s.text).trim())

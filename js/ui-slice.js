@@ -49,20 +49,22 @@ function openPaste(d, copied) {
     const show = h('details', null, h('summary', null, T.s2Show), full, btn(T.s2Select, { onclick: () => { full.focus(); full.select(); } }));
     const told = ok => { state.textContent = ok == null ? '' : ok ? T.s2Copied : T.s2NotCopied; state.hidden = ok == null; if (ok === false) show.open = true; };
     const err = h('p', { class: 'problem', role: 'alert', hidden: true });
-    const box = h('textarea', { id: 'answer', rows: 5, 'aria-label': T.pasteLabel, autocomplete: 'off', spellcheck: 'false', oninput: () => { err.hidden = true; } });
+    const box = h('textarea', { id: 'answer', rows: 5, 'aria-label': T.pasteLabel, autocomplete: 'off', spellcheck: 'false', oninput: () => { err.hidden = true; clearTimeout(wait); wait = setTimeout(keep, 400); } });
+    // kept as soon as it is pasted: phones may close the app during the review
+    let wait; const keep = () => { d.answer = box.value; store.getMeta(DRAFT).then(x => x && x.at === d.at && store.setMeta(DRAFT, { text: d.text, map: d.map, at: d.at, answer: d.answer })).catch(() => {}); };
     const check = () => {
       try {
         if (d.review && d.review.text === box.value && d.review.r.at < d.review.r.results.length) { err.hidden = true; return openReview(d.review.r); } // back to where the person was, with their changes
         const r = parseAnswer(box.value, d.map);
         r.results = r.results.filter(x => store.goal(x.goalId));
         if (!r.results.length) throw Object.assign(new Error(), { code: 'noGoals' });
-        err.hidden = true; hush(); d.review = { text: box.value, r }; openReview(r);
+        err.hidden = true; hush(); keep(); d.review = { text: box.value, r }; openReview(r);
       } catch (e) { err.textContent = T.sliceErr[e.code] || T.sliceErr.badJson; err.hidden = false; err.scrollIntoView({ block: 'center' }); }
     };
     told(copied);
     // a pasted answer stays if the person goes back
     box.value = d.answer || '';
-    s.onclose = () => { d.answer = box.value; store.getMeta(DRAFT).then(x => x && x.at === d.at && store.setMeta(DRAFT, { text: d.text, map: d.map, at: d.at, answer: d.answer })).catch(() => {}); };
+    s.onclose = () => { clearTimeout(wait); keep(); };
     s.body.append(state, h('ol', { class: 'how' }, T.s2List.map(t => h('li', null, t))),
       h('div', { class: 'row' }, btn(T.s2Copy, { icon: 'copy', onclick: async () => { const ok = await copyText(d.text); told(ok); if (ok) say(T.s2Copied); } })), show,
       h('h2', null, T.s3),
@@ -94,10 +96,17 @@ function openReview(r) {
       const read = () => { steps = [...ol.querySelectorAll('textarea')].map(t => t.value); };
       rows();
       const toggle = (label, on, set) => h('label', { class: 'step' }, h('input', { type: 'checkbox', class: 'tick', checked: on, onchange: e => set(e.target.checked) }), h('span', null, label));
-      const ans = x.question && textBox({ value: e.answer ?? g.start, label: T.answer, hint: T.answerHint, rows: 2, k: 'answer' });
-      keep = () => { if (x.steps.length) read(); x.edit = { steps, useRepeat, useDeadline, answer: ans ? ans.value : undefined }; };
-      s.body.replaceChildren(...[h('h2', { class: 'big' }, g.title), x.note && h('p', { class: 'tip' }, x.note),
-        steps.length > 0 && g.steps.length > 0 && h('p', { class: 'replaces' }, T.sReplace(g.steps.length)),
+      const told = (key, label) => !!(x[key] || (x.steps.length && g[key])) && textBox({ value: e[key] ?? (g[key] || x[key]), label, rows: 2, max: 300, k: 'rv-' + key });
+      const vision = told('vision', T.vision), from = told('start', T.where);
+      // the person's own words stay; what the AI understood is offered beside them
+      const part = (key, label, box) => {
+        const other = g[key] && x[key] && x[key] !== g[key] && h('div', { class: 'other' }, h('p', null, h('strong', null, T.understood + ' '), x[key]),
+          btn(T.useThis, { k: 'use-' + key, 'aria-label': `${T.useThis}: ${label}`, onclick: () => { box.value = x[key]; box.dispatchEvent(new Event('input', { bubbles: true })); other.remove(); box.focus({ preventScroll: true }); } }));
+        return h('div', { class: 'told' }, h('h3', null, label), box, other && box.value !== x[key] && other);
+      };
+      const ans = x.question && textBox({ value: e.answer ?? (from ? '' : g.start), label: T.answer, hint: T.answerHint, rows: 2, k: 'answer' });
+      keep = () => { if (x.steps.length) read(); x.edit = { steps, useRepeat, useDeadline, vision: vision ? vision.value : undefined, start: from ? from.value : undefined, answer: ans ? ans.value : undefined }; };
+      s.body.replaceChildren(...[steps.length > 0 && g.steps.length > 0 && h('p', { class: 'replaces' }, T.sReplace(g.steps.length)), h('h2', { class: 'big' }, g.title), vision && part('vision', T.vision, vision), from && part('start', T.where, from), x.steps.length > 0 && h('h3', null, T.steps), x.note && h('p', { class: 'tip' }, x.note),
         steps.length ? ol : !x.question && !x.note && h('p', null, T.sSmall),
         x.suggestedRepeat && toggle(T.useRepeat(x.suggestedRepeat), useRepeat, v => { useRepeat = v; }),
         x.suggestedDeadline && toggle(T.useDate(nice(x.suggestedDeadline)), useDeadline, v => { useDeadline = v; }),
@@ -106,13 +115,13 @@ function openReview(r) {
         btn(x.steps.length ? T.accept : T.acceptNo, { kind: 'main', icon: 'check', k: 'keep', onclick: () => guard(async () => {
           if (x.steps.length) read();
           const clean = steps.map(t => t.trim()).filter(Boolean);
-          const { steps: oldSteps, repeat, deadline, start: oldStart, aiNote, aiQuestion } = store.goal(g.id);
-          await applyResult(x, { steps: clean, useRepeat, useDeadline });
+          const { steps: oldSteps, repeat, deadline, start: oldStart, vision: oldVision, aiNote, aiQuestion } = store.goal(g.id);
+          await applyResult(x, { steps: clean, useRepeat, useDeadline, vision: vision ? vision.value : undefined, start: from ? from.value : undefined });
           const a = ans && ans.value.trim();
-          if (a && a !== g.start) { await store.updateGoal(g.id, { start: a }); answered.push(g.id); }
+          if (a && a !== g.start) { await store.updateGoal(g.id, { start: [from && from.value.trim(), a].filter(Boolean).join(' ') }); answered.push(g.id); }
           kept.push(g.id); next();
           say(T.sKept(g.title), T.undo, () => guard(async () => {
-            await store.updateGoal(g.id, { steps: oldSteps, repeat, deadline, start: oldStart, aiNote, aiQuestion });
+            await store.updateGoal(g.id, { steps: oldSteps, repeat, deadline, start: oldStart, vision: oldVision, aiNote, aiQuestion });
             for (const l of [kept, answered]) if (l.includes(g.id)) l.splice(l.indexOf(g.id), 1);
             if (over) end();
           }));

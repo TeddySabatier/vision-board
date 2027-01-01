@@ -1,5 +1,5 @@
 // Change VERSION each time any file of the app changes: phones then fetch the new one.
-const VERSION = '5';
+const VERSION = '6';
 const CACHE = 'vision-board-' + VERSION;
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/map.css',
