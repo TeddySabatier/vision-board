@@ -14,7 +14,8 @@ export const isPast = g => g.status === 'now' && !g.repeat && !!g.deadline && g.
 // Right after a start, "I did it" stands where "Start" was: a double tap must not finish the goal.
 let holdUntil = 0;
 const held = () => performance.now() < holdUntil;
-export async function start(id) {
+// leave: from the goal's own page, go to the board, where the goal now is
+export async function start(id, { leave = false } = {}) {
   const g = store.goal(id), t = store.today();
   const opts = {};
   if (g.repeat && !g.repeat.months && g.repeat.until <= t) opts.repeat = { ...g.repeat, until: addMonths(t, 1) };
@@ -22,17 +23,18 @@ export async function start(id) {
     holdUntil = Infinity;
     await store.startGoal(id, opts);
     holdUntil = performance.now() + 1000;
+    if (leave) { await closeAll(); await goTab('board'); say(T.started); return true; }
     say(T.started, currentTab() === 'board' ? null : T.seeBoard, async () => { await closeAll(); goTab('board'); });
     return true;
   } catch (e) {
     holdUntil = 0;
-    if (e.code === 'full') openFull(id); else { console.warn(e); say(T.oops); }
+    if (e.code === 'full') openFull(id, leave); else { console.warn(e); say(T.oops); }
   }
 }
-function openFull(id) {
+function openFull(id, leave) {
   openSheet({ title: T.fullTitle, cls: 'small', build(s) {
     s.body.append(h('p', null, T.fullText), h('div', { class: 'stack' }, store.goals('now').map(g =>
-      btn(T.fullGo(g.title), { k: 'wait' + g.id, cls: 'wide', onclick: () => guard(async () => { await store.backToList(g.id); await closeSheets(); await start(id); }) }))));
+      btn(T.fullGo(g.title), { k: 'wait' + g.id, cls: 'wide', onclick: () => guard(async () => { await store.backToList(g.id); await closeSheets(); await start(id, { leave }); }) }))));
   } });
 }
 export const backToList = id => guard(async () => { await store.backToList(id); say(T.backed); });
@@ -224,7 +226,7 @@ export function openGoal(id, { focus } = {}) {
           say(T.removed, T.undo, () => bringBack(id));
         }) }));
       swap(s.foot, over || x.status === 'done' ? null
-        : x.status === 'later' ? btn(T.start, { kind: 'main', icon: 'next', k: 'go', cls: 'wide', onclick: () => { flush(); start(id); } })
+        : x.status === 'later' ? btn(T.start, { kind: 'main', icon: 'next', k: 'go', cls: 'wide', onclick: () => { flush(); start(id, { leave: true }); } })
         : x.repeat ? h('button', { type: 'button', class: 'btn main wide plus', 'data-k': 'go', 'aria-label': T.plusLabel(x.title), onclick: () => plusOne(id) }, icon('check'), h('span', null, T.didToday))
         : btn(T.didIt, { kind: 'main', icon: 'check', k: 'go', cls: 'wide', onclick: () => { flush(); finish(id); } }));
       s.foot.hidden = !s.foot.firstChild;

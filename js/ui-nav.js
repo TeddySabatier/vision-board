@@ -39,10 +39,11 @@ function keepInside(e) {
   else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
 }
 export const currentTab = () => tab;
-export function goTab(t) {
+// resolves once the tab is shown; async so that every path can be awaited
+export async function goTab(t) {
   hush();
   if (t === tab) { scrollTo({ top: 0, behavior: 'smooth' }); return; }
-  if (t === 'board' && under && useHistory) { toBoard = true; history.back(); return; }
+  if (t === 'board' && under && useHistory) { toBoard = true; return new Promise(done => { waiting.push(done); setTimeout(done, 600); history.back(); }); }
   const first = tab === 'board';
   tab = t;
   if (first) { under = true; push(state()); } else { if (t === 'board') under = false; replace(state()); }

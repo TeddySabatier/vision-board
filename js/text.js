@@ -86,7 +86,7 @@ export const T = {
   restoredLater: 'It is back, on your list. Three goals are already going.',
 
   // new goal
-  newTitle: 'New goal', newLabel: 'What do you want to do?', newGo: 'Add this goal', newRhythm: r => `${n(r.times, 'time', 'times')} a ${PER[r.per]}, for 1 month`,
+  newTitle: 'New goal', newLabel: 'What do you want to do?', newGo: 'Add this goal', newAnother: 'Add, then write another', newAdded: t => `“${t}” is on your list.`, newRhythm: r => `${n(r.times, 'time', 'times')} a ${PER[r.per]}, for 1 month`,
 
   // goal page
   goalTitle: 'Your goal', photos: 'Photos',

@@ -47,10 +47,28 @@ export async function openNew(idea = '') {
       swap(often, r && choices({ label: T.often, value: 'r', options: [{ value: 'r', label: T.newRhythm(r), icon: 'repeat' }, { value: 'o', label: T.once }], onpick: v => { once = v === 'o'; } }));
     };
     input.addEventListener('input', () => { err.hidden = true; clearTimeout(wait); wait = setTimeout(() => keepDraft(input.value), 400); look(); });
-    s.onclose = () => { clearTimeout(wait); if (added) keepDraft(''); else if (input.value !== idea) keepDraft(input.value.trim()); };
-    s.body.append(miniForm({}, () => { if (busy) return; if (!input.value.trim()) { err.hidden = false; input.focus(); return; }
-      busy = true; guard(async () => { look(); const g = await store.addGoal({ title: input.value, repeat: found && !once ? { ...found, months: 1 } : null }); added = true; await closeSheets(); openGoal(g.id); }).finally(() => { busy = false; }); },
-      h('label', { for: 'new-goal', class: 'big' }, T.newLabel), input, err, often, h('button', { class: 'btn main wide' }, icon('plus'), h('span', null, T.newGo))));
+    s.onclose = () => { clearTimeout(wait); if (added) keepDraft(''); else if (input.value !== idea || !last.hidden) keepDraft(input.value.trim()); };
+    const last = h('p', { class: 'tip', role: 'status', hidden: true });
+    // Once added, the person is back where they were, or writes the next one: never left on the goal's page.
+    const add = another => {
+      if (busy) return;
+      if (!input.value.trim()) { err.hidden = false; last.hidden = true; input.focus(); return; }
+      busy = true;
+      guard(async () => {
+        look();
+        const g = await store.addGoal({ title: input.value, repeat: found && !once ? { ...found, months: 1 } : null });
+        clearTimeout(wait);
+        if (another) {
+          input.value = ''; keepDraft(''); look();
+          last.textContent = T.newAdded(g.title); last.hidden = false; input.focus();
+        } else {
+          added = true; await closeSheets();
+          say(T.newAdded(g.title), T.addPhotos, () => openGoal(g.id));
+        }
+      }).finally(() => { busy = false; });
+    };
+    s.body.append(miniForm({}, () => add(false),
+      h('label', { for: 'new-goal', class: 'big' }, T.newLabel), last, input, err, often, h('button', { class: 'btn main wide' }, icon('plus'), h('span', null, T.newGo)), btn(T.newAnother, { cls: 'wide', k: 'another', onclick: () => add(true) })));
     look();
     s.focus = input;
   } });
