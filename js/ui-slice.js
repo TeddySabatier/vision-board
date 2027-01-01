@@ -1,17 +1,23 @@
 // Slicing with the person's own AI: choose, copy, paste, review. Nothing is saved before "Keep".
 import { T } from './text.js';
 import * as store from './store.js';
-import { buildPrompt, parseAnswer, applyResult } from './slice.js';
+import { buildPrompt, isOurPrompt, parseAnswer, applyResult } from './slice.js';
 import { h, btn, swap, nice, say, guard, copyText, textBox, iconBtn, hush } from './ui-dom.js';
 import { openSheet, closeSheets, closeAll } from './ui-nav.js';
 import { start } from './ui-goal.js';
 
 // The prompt waits in storage: phones often close this app while the person is in their AI app.
 const DRAFT = 'sliceDraft';
+// The goals, the day or the app may have changed since: write the prompt again, with the same short names for the goals.
+function renew(d) {
+  const ids = Object.values(d.map), list = ids.map(id => store.goal(id));
+  if (list.every(Boolean)) d.text = buildPrompt(list, store.today()).text;
+  return isOurPrompt(d.text) ? d : null; // an old prompt whose goals are partly gone: start afresh
+}
 const draft = async () => { const d = await store.getMeta(DRAFT).catch(() => null); return d && Object.values(d.map).some(id => store.goal(id)) && Date.now() - d.at < 7 * 864e5 ? d : null; };
 
 export async function openSlice() {
-  const d = await draft();
+  const kept = await draft(), d = kept && renew(kept);
   openChoose();
   if (d) openPaste(d, null);
 }
@@ -66,7 +72,7 @@ function openPaste(d, copied) {
     box.value = d.answer || '';
     s.onclose = () => { clearTimeout(wait); keep(); };
     s.body.append(state, h('ol', { class: 'how' }, T.s2List.map(t => h('li', null, t))),
-      h('div', { class: 'row' }, btn(T.s2Copy, { icon: 'copy', onclick: async () => { const ok = await copyText(d.text); told(ok); if (ok) say(T.s2Copied); } })), show,
+      h('div', { class: 'row' }, btn(T.s2Copy, { icon: 'copy', onclick: async () => { renew(d); full.value = d.text; const ok = await copyText(d.text); told(ok); if (ok) say(T.s2Copied); } })), show,
       h('h2', null, T.s3),
       btn(T.pasteBtn, { icon: 'paste', kind: 'main', cls: 'wide', onclick: async () => {
         try { const t = await navigator.clipboard.readText(); box.value = t; check(); } catch { say(T.pasteNo); box.focus(); }

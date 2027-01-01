@@ -5,6 +5,7 @@ import { saveFile } from './files.js';
 import { h, miniForm, icon, btn, swap, nice, niceFull, photo, say, guard, forgetPhotos, addDays } from './ui-dom.js';
 import { openSheet, closeSheets, goTab } from './ui-nav.js';
 import { openGoal, nextStep, periodText, bringBack } from './ui-goal.js';
+import { VERSION } from './version.js';
 import { rhythmOf } from './rhythm.js';
 import { openSlice } from './ui-slice.js';
 import { canInstall, installBtn } from './ui-board.js';
@@ -66,7 +67,7 @@ async function backup(root) {
       if (r === 'cancelled') await store.setMeta('lastBackup', before); else say(T.backupSaved);
       backup(root);
     }) }), btn(T.backupLoad, { icon: 'upload', onclick: () => file.click() })),
-    canInstall() && h('div', null, h('h2', null, T.installTitle), h('p', null, T.installText), installBtn(root)));
+    canInstall() && h('div', null, h('h2', null, T.installTitle), h('p', null, T.installText), installBtn(root)), h('p', { class: 'soft version' }, T.version(VERSION)));
 }
 async function openRestore(f) {
   let b;

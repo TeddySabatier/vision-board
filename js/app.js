@@ -1,7 +1,7 @@
 import { T } from './text.js';
 import * as store from './store.js';
 import { h, icon, say, hush } from './ui-dom.js';
-import { startNav, goTab, currentTab, updateSheets, byApp, settling, startsAtTop } from './ui-nav.js';
+import { startNav, goTab, currentTab, updateSheets, sheetCount, byApp, settling, startsAtTop } from './ui-nav.js';
 import { drawBoard } from './ui-board.js';
 import { drawGoals } from './ui-goals.js';
 import { drawMap, leaveMap } from './ui-map.js';
@@ -66,12 +66,17 @@ async function begin() {
 function worker() {
   if (window.claude || !('serviceWorker' in navigator)) return;
   if (location.protocol !== 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
-  let wanted = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (wanted) location.reload(); });
-  navigator.serviceWorker.register('sw.js').then(reg => {
-    const offer = w => say(T.updateReady, T.updateNow, () => { wanted = true; w.postMessage('update'); });
-    if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
-    reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w); }); });
+  const sw = navigator.serviceWorker;
+  let had = !!sw.controller, due = false, touched = 0, looked = Date.now();
+  // A new version starts by itself, at a moment when nothing is open or being typed.
+  const quiet = () => !sheetCount() && Date.now() - touched > 1500 && ![...document.querySelectorAll('main input')].some(i => i.value && i.type !== 'search');
+  const restart = () => { if (!due || !quiet()) return; due = false; try { sessionStorage.setItem('updated', '1'); } catch {} location.reload(); };
+  for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { touched = Date.now(); }, true);
+  sw.addEventListener('controllerchange', () => { if (!had) { had = true; return; } due = true; restart(); setInterval(restart, 1000); });
+  sw.register('sw.js').then(reg => {
+    // phones keep the app open for days: look again when it comes back
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - looked > 6e5) { looked = Date.now(); reg.update().catch(() => {}); } });
   }).catch(() => { /* not allowed here: the app still works online */ });
+  try { if (sessionStorage.getItem('updated')) { sessionStorage.removeItem('updated'); say(T.updated); } } catch {}
 }
 begin().catch(e => { console.error(e); main.replaceChildren(h('p', { class: 'none', role: 'alert' }, T.noStart)); });

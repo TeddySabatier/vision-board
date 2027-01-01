@@ -79,6 +79,9 @@ export function buildPrompt(goals, todayStr) {
   return { text, map };
 }
 
+// Was this prompt written by this version of the app?
+export const isOurPrompt = (text) => text.startsWith(PROMPT.split(PROMPT_DATE)[0]);
+
 // ---------- tolerant JSON reader ----------
 // Same result as JSON.parse on valid JSON. Also takes smart quotes as quotes, unescaped quotes inside
 // a string, trailing commas, comments, line breaks in strings and odd spaces.
