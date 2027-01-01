@@ -112,7 +112,7 @@ export const T = {
   steps: 'Steps', stepNew: 'Add a step', stepHint: 'One small thing', stepText: i => `Step ${i}`,
   editSteps: 'Change steps', editDone: 'Done', up: i => `Move step ${i} up`, down: i => `Move step ${i} down`, del: i => `Delete step ${i}`,
   stepGone: 'Step deleted.', stepKept: 'Your step was added.',
-  tip: 'Tip from your AI', vision: 'What do you picture?', visionHint: 'For example: a few days by a lake, sleeping outside', where: 'What can you do already?', answerHint: 'Write your answer here', whereHint: 'For example: I can run 3 km',
+  tip: 'Tip from your AI', understood: 'Your AI understood:', useThis: 'Use this instead', vision: 'What do you picture?', visionHint: 'For example: a few days by a lake, sleeping outside', where: 'What can you do already?', answerHint: 'Write your answer here', whereHint: 'For example: I can run 3 km',
   aiAsks: 'Your AI asks', aiAfter: 'Write your answer, then copy the prompt again for better steps.', copyAgain: 'Copy prompt again',
   often: 'How often?', once: 'Once', several: 'Again and again',
   perName: { day: 'a day', week: 'a week', month: 'a month' }, perLegend: 'Each',
@@ -159,7 +159,7 @@ export const T = {
   s3Go: 'See the steps',
   sliceErr: {
     prompt: 'This is the question, not the answer. Paste what your AI replied.',
-    questions: 'Your AI is still asking questions. Answer them there first. Then copy its last answer, the one with the plan.',
+    questions: 'Your AI is still asking questions. Answer them there first. Then copy its last answer, the one with the plan. If it already gave you a plan, ask it: “Give me the plan in the format I asked for.”',
     empty: 'There is no answer yet. Copy the answer from your AI, then paste it here.',
     noJson: 'These are not the steps we need. Copy the whole answer from your AI, not the prompt.',
     badJson: 'The answer looks cut off. Ask your AI to send it again, then copy all of it.',

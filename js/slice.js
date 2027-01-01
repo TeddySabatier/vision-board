@@ -8,6 +8,7 @@ const PROMPT = `You are my goal coach. Help me turn my goals into plans that fit
 Work in two parts: first ask me questions, then give the plan. Your first message must contain only questions, never a plan.
 
 PART 1: understand me
+Write to me in the language of my goals from your very first message, even though these instructions are in English.
 Take my goals three at a time. For each group, send one message with your questions, then stop and wait for my answer. Then do the next group. Say how many groups there are.
 
 For each goal, ask the 2 to 4 questions whose answers would change the plan most. Choose from:
@@ -28,12 +29,13 @@ PART 2: the plan
 Build each plan from my answers. I should recognise my own words in it.
 1. The last step is my picture come true, in my own terms, not a general version of the goal.
 2. Start just above where I am now. Never give steps I have already passed.
-3. Use what I told you I like, want or already have. A step that would fit anybody is a weak step.
+3. Use what I told you I like, want or already have. A step that would fit anybody is a weak step. Counting alone is weak too: say what makes the next one possible or nice.
 4. Give 2 to 4 steps for easy goals, 4 to 7 for medium or hard ones, in the order I would really do them.
 5. If the goal is one small action, even a repeated one, use "steps": [].
 6. Step 1 is doable this week in 30 minutes or less, with nothing to buy.
 7. Each step is one action with a clear end, in 14 words or fewer.
-8. No big jumps: each step is at most double the one before, and the step before the last is about 70% of the goal. Include a small try-out of the real thing before the big one (one night out before a week of hiking).
+8. No big jumps: each step is at most double the one before, and the step before the last is about 70% of the goal. Include a small try-out of the real thing before the big one (a night in the garden, then one night out, then a week of hiking). Cut big physical work into parts that fit my time and money.
+   Before a step that needs skill, gear, money or someone's agreement, put the step that gets it. Book or pay only after the try-out.
 9. For habits, count total times ("Meditate 10 times"), never days in a row, and leave days off. For "stop" or "less" goals, include something to do instead.
 10. If the result depends on luck or other people, fill the steps with what I control, and still end on the real goal.
 11. If a goal stays unclear, use "steps": [] and put one short question in "question".
@@ -46,7 +48,7 @@ Be honest and safe
 - If a goal is dangerous as written, use "steps": [] and explain kindly in "note".
 
 Format of the plan
-- Write in the language I use. Keep every "id" and return every goal once, in the same order.
+- Write in the language of my goals. Keep every "id" and return every goal once, in the same order.
 - "vision": what I want, in one sentence close to my own words. "start": where I am now, in one sentence. Leave them empty if I did not say. Never invent.
 - "note": the most useful tip or assumption, under 30 words, or empty.
 - "suggested_repeat": a gentle rhythm if the goal is done again and again and "repeat" is empty, such as {"times":1,"per":"week"} ("per" is "day", "week" or "month"). Otherwise null. "suggested_deadline": a date, or null.
@@ -58,7 +60,7 @@ Format of the plan
 My goals:
 {{GOALS}}`;
 
-const MAX_STEPS = 7, MAX_STEP = 160, MAX_NOTE = 400;
+const MAX_STEPS = 7, MAX_STEP = 160, MAX_NOTE = 400, MAX_TOLD = 300;
 const fail = (code) => Object.assign(new Error(code), { code });
 const obj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -195,6 +197,12 @@ function cleanDeadline(d) {
   return isDate(day) && day >= today() ? day : null;
 }
 
+// The whole chat was copied: our prompt, then what the AI asked. Only the part after the prompt counts.
+function asksAfterPrompt(text, work) {
+  const at = text.lastIndexOf('My goals:'), open = at < 0 ? -1 : text.indexOf('[', at);
+  if (open < 0) return false;
+  try { return /[?\uff1f]/.test(text.slice(readJson(text, open, work).end)); } catch { return false; }
+}
 export function parseAnswer(text, map) {
   if (typeof text !== 'string' || !text.replace(/[\s\u200b\ufeff]/g, '')) throw fail('empty');
   let found = [], broken = 0, parsed = false;
@@ -214,7 +222,7 @@ export function parseAnswer(text, map) {
     }
   }
   found = found.filter((g) => !isExample(g));
-  if (!found.length && /You are my goal coach\. Help me turn|Slice my goals into small steps I can tick off/i.test(text)) throw fail('prompt'); // the question itself, no answer yet
+  if (!found.length && /You are my goal coach\. Help me turn|Slice my goals into small steps I can tick off/i.test(text)) throw fail(asksAfterPrompt(text, work) ? 'questions' : 'prompt'); // the question itself, no answer yet
   if (!found.length && !broken && !parsed && /[?\uff1f]/.test(text)) throw fail('questions'); // the AI is still asking
   if (!found.length) throw fail(broken ? 'badJson' : parsed ? 'noGoals' : 'noJson');
 
@@ -225,7 +233,7 @@ export function parseAnswer(text, map) {
     const key = [id, `g${id}`].find((k) => own(map, k));
     if (!key) { unknown++; continue; }
     byId.set(key, { // a later answer for the same goal replaces an earlier one
-      goalId: map[key], steps: cleanSteps(g.steps), note: clean(g.note, MAX_NOTE), vision: clean(g.vision, MAX_NOTE), start: clean(g.start, MAX_NOTE), question: clean(g.question, MAX_NOTE),
+      goalId: map[key], steps: cleanSteps(g.steps), note: clean(g.note, MAX_NOTE), vision: clean(g.vision, MAX_TOLD), start: clean(g.start, MAX_TOLD), question: clean(g.question, MAX_NOTE),
       suggestedRepeat: cleanRepeat(g.suggested_repeat ?? g.suggestedRepeat),
       suggestedDeadline: cleanDeadline(g.suggested_deadline ?? g.suggestedDeadline),
     });
