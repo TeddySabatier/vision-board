@@ -94,10 +94,11 @@ function openReview(r) {
       const read = () => { steps = [...ol.querySelectorAll('textarea')].map(t => t.value); };
       rows();
       const toggle = (label, on, set) => h('label', { class: 'step' }, h('input', { type: 'checkbox', class: 'tick', checked: on, onchange: e => set(e.target.checked) }), h('span', null, label));
-      const ans = x.question && textBox({ value: e.answer ?? g.start, label: T.answer, hint: T.answerHint, rows: 2, k: 'answer' });
-      keep = () => { if (x.steps.length) read(); x.edit = { steps, useRepeat, useDeadline, answer: ans ? ans.value : undefined }; };
-      s.body.replaceChildren(...[h('h2', { class: 'big' }, g.title), x.note && h('p', { class: 'tip' }, x.note),
-        steps.length > 0 && g.steps.length > 0 && h('p', { class: 'replaces' }, T.sReplace(g.steps.length)),
+      const told = (key, label) => !!(x[key] || (x.steps.length && g[key])) && textBox({ value: e[key] ?? (x[key] || g[key]), label, rows: 2, max: 300, k: 'rv-' + key });
+      const vision = told('vision', T.vision), from = told('start', T.where);
+      const ans = x.question && textBox({ value: e.answer ?? (from ? '' : g.start), label: T.answer, hint: T.answerHint, rows: 2, k: 'answer' });
+      keep = () => { if (x.steps.length) read(); x.edit = { steps, useRepeat, useDeadline, vision: vision ? vision.value : undefined, start: from ? from.value : undefined, answer: ans ? ans.value : undefined }; };
+      s.body.replaceChildren(...[h('h2', { class: 'big' }, g.title), steps.length > 0 && g.steps.length > 0 && h('p', { class: 'replaces' }, T.sReplace(g.steps.length)), vision && h('div', { class: 'told' }, h('h3', null, T.vision), vision), from && h('div', { class: 'told' }, h('h3', null, T.where), from), x.steps.length > 0 && h('h3', null, T.steps), x.note && h('p', { class: 'tip' }, x.note),
         steps.length ? ol : !x.question && !x.note && h('p', null, T.sSmall),
         x.suggestedRepeat && toggle(T.useRepeat(x.suggestedRepeat), useRepeat, v => { useRepeat = v; }),
         x.suggestedDeadline && toggle(T.useDate(nice(x.suggestedDeadline)), useDeadline, v => { useDeadline = v; }),
@@ -106,13 +107,13 @@ function openReview(r) {
         btn(x.steps.length ? T.accept : T.acceptNo, { kind: 'main', icon: 'check', k: 'keep', onclick: () => guard(async () => {
           if (x.steps.length) read();
           const clean = steps.map(t => t.trim()).filter(Boolean);
-          const { steps: oldSteps, repeat, deadline, start: oldStart, aiNote, aiQuestion } = store.goal(g.id);
-          await applyResult(x, { steps: clean, useRepeat, useDeadline });
+          const { steps: oldSteps, repeat, deadline, start: oldStart, vision: oldVision, aiNote, aiQuestion } = store.goal(g.id);
+          await applyResult(x, { steps: clean, useRepeat, useDeadline, vision: vision ? vision.value : undefined, start: from ? from.value : undefined });
           const a = ans && ans.value.trim();
-          if (a && a !== g.start) { await store.updateGoal(g.id, { start: a }); answered.push(g.id); }
+          if (a && a !== g.start) { await store.updateGoal(g.id, { start: [from && from.value.trim(), a].filter(Boolean).join(' ') }); answered.push(g.id); }
           kept.push(g.id); next();
           say(T.sKept(g.title), T.undo, () => guard(async () => {
-            await store.updateGoal(g.id, { steps: oldSteps, repeat, deadline, start: oldStart, aiNote, aiQuestion });
+            await store.updateGoal(g.id, { steps: oldSteps, repeat, deadline, start: oldStart, vision: oldVision, aiNote, aiQuestion });
             for (const l of [kept, answered]) if (l.includes(g.id)) l.splice(l.indexOf(g.id), 1);
             if (over) end();
           }));

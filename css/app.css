@@ -320,3 +320,5 @@ summary { min-height: 3rem; display: flex; align-items: center; font-weight: 600
 }
 
 .replaces{margin:0 0 12px;padding:12px 14px;border:2px solid var(--accent);border-radius:6px;font-weight:600}
+.told { display: grid; gap: .3rem; }
+.told h3, .told textarea { margin: 0; }
