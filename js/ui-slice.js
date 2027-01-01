@@ -30,6 +30,7 @@ function newPrompt(list) {
 }
 
 export async function openSlice() {
+  await prepareSlice(); // another tab may have made a prompt since
   const kept = await draft(), d = kept && renew(kept);
   openChoose();
   if (d) openPaste(d, null);
