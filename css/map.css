@@ -1,0 +1,31 @@
+/* The map of finished goals. Loaded by js/map.js. Colours come from app.css, with fallbacks. */
+.vbm { position: relative; width: 100%; height: 100%; min-height: min(16rem, 30dvh); overflow: hidden; border-radius: var(--r, 6px); background: var(--ground, #ffd3dd); color: var(--ink, #2b0a1a); user-select: none; -webkit-user-select: none; isolation: isolate; }
+.vbm-view { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; outline: none; border-radius: inherit; }
+.vbm-view.on-goal { cursor: pointer; }
+.vbm-view.moving { cursor: grabbing; }
+.vbm-view:focus-visible::after { content: ''; position: absolute; inset: 0; border: 3px solid var(--plum, #6d1233); border-radius: inherit; pointer-events: none; }
+.vbm-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* real buttons lie over the drawing for keyboards and screen readers; the drawing shows their focus */
+.vbm-items { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; pointer-events: none; }
+.vbm-items button { position: absolute; margin: 0; padding: 0; border: 0; background: none; outline: none !important; transform: none !important; }
+.vbm-here { position: absolute; z-index: 1; left: .6rem; top: .6rem; max-width: calc(100% - 1.2rem); margin: 0; padding: .35rem .75rem .4rem; border-radius: var(--r, 6px); background: var(--plum, #6d1233); color: var(--on-plum, #fff); font-weight: 650; line-height: 1.2; pointer-events: none; transition: opacity .15s; }
+.vbm-here.off { opacity: 0; }
+.vbm-tools { position: absolute; z-index: 1; inset: auto .6rem .6rem; display: flex; flex-wrap: wrap-reverse; align-items: flex-end; gap: .5rem; pointer-events: none; }
+.vbm-tools button { pointer-events: auto; min-width: 48px; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; margin: 0; padding: 0 .9rem; border: 2px solid var(--edge, #a3697d); border-radius: var(--r, 6px); background: var(--surface, #fffafb); color: inherit; font: inherit; font-weight: 600; line-height: 1.1; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+.vbm-tools button[aria-disabled=true] { color: var(--soft, #6b4153); border-color: var(--line, #e9bcc8); cursor: default; }
+.vbm-tools button[aria-disabled=true] svg { opacity: .5; }
+.vbm-tools button:focus-visible { outline: 3px solid var(--plum, #6d1233); outline-offset: 2px; }
+.vbm-tools svg { width: 1.4rem; height: 1.4rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* small screens: Newest comes above See all */
+.vbm-zoom { display: flex; gap: .5rem; margin-inline-start: auto; }
+.vbm-zoom button { padding: 0; }
+.vbm { container-type: inline-size; }
+@container (min-width: 27rem) { .vbm-zoom { order: 2; } }
+@media (hover: hover) { .vbm-tools button:not([aria-disabled=true]):hover { background: var(--dim, #ffe9ee); } }
+.vbm-none { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 1.2rem; padding: 1.5rem; text-align: center; }
+.vbm-none svg { width: min(15rem, 64%); height: auto; }
+.vbm-none p { margin: 0; max-width: 20rem; font-size: 1.25rem; font-weight: 650; line-height: 1.25; text-wrap: balance; }
+.vbm-none .p { fill: var(--surface, #fffafb); } .vbm-none .d { fill: var(--dim, #ffe9ee); } .vbm-none .a { fill: var(--accent, #d9300f); } .vbm-none .t { fill: none; stroke: var(--accent, #d9300f); stroke-width: 3; }
+.vbm-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.vbm [hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .vbm-here { transition: none; } }
