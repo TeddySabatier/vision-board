@@ -165,7 +165,10 @@ export function dock() {
 addEventListener('resize', dock);
 export function hush() { clearTimeout(timer); const b = document.getElementById('toast'); b.classList.remove('on'); b.replaceChildren(); document.documentElement.style.removeProperty('--toast'); }
 
-export async function guard(fn) { try { return await fn(); } catch (e) { console.warn(e); say(T.oops); } }
+// something is being saved: the app must not restart now
+export const work = { now: 0 };
+export async function busy(fn) { work.now++; try { return await fn(); } finally { work.now--; } }
+export const guard = fn => busy(async () => { try { return await fn(); } catch (e) { console.warn(e); say(T.oops); } });
 
 export async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch {}

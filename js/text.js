@@ -12,7 +12,7 @@ export const T = {
   oops: 'That did not work. Please try again.',
   noStart: 'The app could not open. Close it and open it again.',
   notKept: 'This browser is not keeping your goals. Keep a copy before you leave.',
-  updateReady: 'A new version is ready.', updateNow: 'Refresh',
+  updated: 'The app has been updated.', version: v => `Version ${v}`,
 
   // board
   addGoal: 'Add a goal',

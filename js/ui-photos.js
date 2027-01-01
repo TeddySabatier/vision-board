@@ -2,10 +2,10 @@
 import { T } from './text.js';
 import * as store from './store.js';
 import * as photos from './photos.js';
-import { h, miniForm, btn, icon, swap, say, guard } from './ui-dom.js';
+import { h, miniForm, btn, icon, swap, say, guard, busy } from './ui-dom.js';
 import { openSheet, closeSheets, settle } from './ui-nav.js';
 
-export async function addFiles(goalId, files) {
+export const addFiles = (goalId, files) => busy(async () => {
   let ok = 0, last = null, err = null;
   for (let i = 0; i < files.length; i++) {
     if (files.length > 1 || files[i].size > 2e6) say(T.adding(i + 1, files.length));
@@ -15,7 +15,7 @@ export async function addFiles(goalId, files) {
   if (bad) say(files.length === 1 ? T.photoErr[err] || T.photoErr.decode : (ok ? T.photosAdded(ok) + ' ' : '') + T.photoErrSome(bad));
   else if (ok) say(T.photosAdded(ok));
   return last;
-}
+});
 
 // Choosing several pictures: each tap adds or removes one, a button at the bottom says how many and adds them all.
 // Nothing is saved before that button. load(signal) gives the photo; it starts at the tap, so adding is quick.

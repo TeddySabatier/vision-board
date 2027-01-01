@@ -14,7 +14,7 @@ Open the site in Chrome on Android, then choose "Add to Home screen" in the menu
 ## Change it
 
 There is no build step: these are plain HTML, CSS and JavaScript files.
-After changing any file, raise `VERSION` in `sw.js`, or installed phones keep the old version.
+After changing any file, raise `VERSION` in `sw.js` and `js/version.js`, or installed phones keep the old version.
 The prompt used for slicing goals is in `docs/slicing-prompt.txt` and `js/slice.js`.
 
 Photos found online come from Wikimedia Commons and Openverse. The font is Gabarito (SIL Open Font License, see `fonts/OFL.txt`).
