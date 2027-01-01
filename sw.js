@@ -11,7 +11,9 @@ const SHELL = [
 // ?v= so that no server in between can hand out a file of the version before
 const grab = (cache, url) => fetch(new Request(`${url}?v=${VERSION}`, { cache: 'reload' })).then(r => { if (!r.ok) throw new Error(url + ' ' + r.status); return cache.put(url, r); });
 
+let began = 0;
 self.addEventListener('install', e => e.waitUntil((async () => {
+  began = Date.now();
   const cache = await caches.open(CACHE);
   await Promise.all(SHELL.map(u => grab(cache, u)));
   await self.skipWaiting(); // the page decides when to reload, see worker() in js/app.js
@@ -20,7 +22,8 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
   let old = false; // versions 1 to 6 waited for a tap on a message that was easy to miss
   for (const k of await caches.keys()) if (k.startsWith('vision-board-') && k !== CACHE) { old ||= /-[1-6]$/.test(k); await caches.delete(k); }
   await self.clients.claim();
-  if (old) for (const c of await self.clients.matchAll({ type: 'window' })) c.navigate(c.url).catch(() => {});
+  // only right after opening: later, something may be in the middle of being written or saved
+  if (old && Date.now() - began < 6000) for (const c of await self.clients.matchAll({ type: 'window' })) c.navigate(c.url).catch(() => {});
 })()));
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);

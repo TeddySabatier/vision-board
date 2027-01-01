@@ -1,9 +1,10 @@
 import { T } from './text.js';
 import * as store from './store.js';
-import { h, icon, say, hush } from './ui-dom.js';
+import { h, icon, say, hush, work } from './ui-dom.js';
 import { startNav, goTab, currentTab, updateSheets, sheetCount, byApp, settling, startsAtTop } from './ui-nav.js';
 import { drawBoard } from './ui-board.js';
 import { drawGoals } from './ui-goals.js';
+import { prepareSlice } from './ui-slice.js';
 import { drawMap, leaveMap } from './ui-map.js';
 
 const main = document.querySelector('main'), nav = document.querySelector('.tabs');
@@ -52,6 +53,7 @@ const redraw = () => { if (asked) return; asked = true; queueMicrotask(() => { a
 
 async function begin() {
   await store.init();
+  prepareSlice().catch(() => {});
   store.onChange(redraw);
   addEventListener('vb-redraw', redraw);
   store.recordOpen().catch(() => {});
@@ -69,7 +71,8 @@ function worker() {
   const sw = navigator.serviceWorker;
   let had = !!sw.controller, due = false, touched = 0, looked = Date.now();
   // A new version starts by itself, at a moment when nothing is open or being typed.
-  const quiet = () => !sheetCount() && Date.now() - touched > 1500 && ![...document.querySelectorAll('main input')].some(i => i.value && i.type !== 'search');
+  const quiet = () => !sheetCount() && !work.now && !document.querySelector('#toast.on button') && Date.now() - touched > 1500
+    && ![...document.querySelectorAll('main input')].some(i => i.value && /^(text|)$/.test(i.type));
   const restart = () => { if (!due || !quiet()) return; due = false; try { sessionStorage.setItem('updated', '1'); } catch {} location.reload(); };
   for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => { touched = Date.now(); }, true);
   sw.addEventListener('controllerchange', () => { if (!had) { had = true; return; } due = true; restart(); setInterval(restart, 1000); });

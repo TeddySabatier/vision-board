@@ -1,7 +1,7 @@
 // Slicing with the person's own AI: choose, copy, paste, review. Nothing is saved before "Keep".
 import { T } from './text.js';
 import * as store from './store.js';
-import { buildPrompt, isOurPrompt, parseAnswer, applyResult } from './slice.js';
+import { buildPrompt, parseAnswer, applyResult } from './slice.js';
 import { h, btn, swap, nice, say, guard, copyText, textBox, iconBtn, hush } from './ui-dom.js';
 import { openSheet, closeSheets, closeAll } from './ui-nav.js';
 import { start } from './ui-goal.js';
@@ -10,11 +10,24 @@ import { start } from './ui-goal.js';
 const DRAFT = 'sliceDraft';
 // The goals, the day or the app may have changed since: write the prompt again, with the same short names for the goals.
 function renew(d) {
-  const ids = Object.values(d.map), list = ids.map(id => store.goal(id));
-  if (list.every(Boolean)) d.text = buildPrompt(list, store.today()).text;
-  return isOurPrompt(d.text) ? d : null; // an old prompt whose goals are partly gone: start afresh
+  const left = Object.entries(d.map).filter(([, id]) => store.goal(id)); // goals deleted since are left out, the others keep their names
+  if (left.length) d.text = buildPrompt(left.map(([, id]) => store.goal(id)), store.today(), left.map(([name]) => name)).text;
+  return d;
 }
 const draft = async () => { const d = await store.getMeta(DRAFT).catch(() => null); return d && Object.values(d.map).some(id => store.goal(id)) && Date.now() - d.at < 7 * 864e5 ? d : null; };
+
+// Names go on counting from one prompt to the next, so the answer to an older prompt can never land on another goal.
+let used = 0;
+export async function prepareSlice() {
+  const d = await store.getMeta(DRAFT).catch(() => null), n = await store.getMeta('promptNames').catch(() => 0);
+  used = Math.max(used, Number(n) || 0, ...Object.keys(d?.map || {}).map(k => Number(k.slice(1)) || 0));
+}
+function newPrompt(list) {
+  if (used > 900) used = 0;
+  const r = buildPrompt(list, store.today(), list.map(() => `g${++used}`));
+  store.setMeta('promptNames', used).catch(() => {});
+  return r;
+}
 
 export async function openSlice() {
   const kept = await draft(), d = kept && renew(kept);
@@ -23,7 +36,7 @@ export async function openSlice() {
 }
 export async function copyPromptFor(ids) {
   const list = ids.map(store.goal).filter(Boolean);
-  const { text, map } = buildPrompt(list, store.today());
+  const { text, map } = newPrompt(list);
   const ok = copyText(text); // first, while the tap still counts as permission
   const d = { text, map, at: Date.now() };
   openPaste(d, await ok);
@@ -141,7 +154,7 @@ function openReview(r) {
         h('span', { class: 'goal-text' }, h('strong', null, g.title), g.steps.find(q => !q.done) && h('span', null, T.sFirst + ' ' + g.steps.find(q => !q.done).text)),
         g.status === 'later' ? btn(T.start, { icon: 'next', k: 'st' + g.id, 'aria-label': `${T.start}: ${g.title}`, onclick: () => start(g.id) }) : h('span', { class: 'going' }, T.sGoing)))),
         kept.length > 0 && h('p', { class: 'soft' }, T.sDoneText), r.missing.length > 0 && h('p', null, T.missing(r.missing.length)),
-        answered.length > 0 && h('div', { class: 'ask' }, h('p', null, T.sAskText), btn(T.sAsk, { icon: 'copy', onclick: async () => { const ids = [...answered]; const list = ids.map(store.goal).filter(Boolean); const { text, map } = buildPrompt(list, store.today()); const ok = await copyText(text); const d = { text, map, at: Date.now() }; await store.setMeta(DRAFT, d).catch(() => {}); await closeSheets(2); openPaste(d, ok); } }))].filter(Boolean));
+        answered.length > 0 && h('div', { class: 'ask' }, h('p', null, T.sAskText), btn(T.sAsk, { icon: 'copy', onclick: async () => { const ids = [...answered]; const list = ids.map(store.goal).filter(Boolean); const { text, map } = newPrompt(list); const ok = await copyText(text); const d = { text, map, at: Date.now() }; await store.setMeta(DRAFT, d).catch(() => {}); await closeSheets(2); openPaste(d, ok); } }))].filter(Boolean));
       s.foot.replaceChildren(btn(T.toGoals, { kind: 'main', cls: 'wide', onclick: () => closeAll() }));
     }
     draw();

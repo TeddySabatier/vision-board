@@ -65,12 +65,13 @@ const fail = (code) => Object.assign(new Error(code), { code });
 const obj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
-export function buildPrompt(goals, todayStr) {
+// names: the short names of the goals, g1, g2... by default
+export function buildPrompt(goals, todayStr, names = goals.map((_, i) => `g${i + 1}`)) {
   const map = {};
   const list = goals.map((g, i) => {
-    map[`g${i + 1}`] = g.id;
+    map[names[i]] = g.id;
     return {
-      id: `g${i + 1}`, title: g.title, difficulty: g.difficulty, deadline: g.deadline || null,
+      id: names[i], title: g.title, difficulty: g.difficulty, deadline: g.deadline || null,
       vision: g.vision || '', start: g.start || '', repeat: g.repeat ? { times: g.repeat.times, per: g.repeat.per } : null,
     };
   });
@@ -78,9 +79,6 @@ export function buildPrompt(goals, todayStr) {
   const text = PROMPT.split(PROMPT_DATE).join(todayStr).split('{{GOALS}}').join(JSON.stringify(list, null, 1));
   return { text, map };
 }
-
-// Was this prompt written by this version of the app?
-export const isOurPrompt = (text) => text.startsWith(PROMPT.split(PROMPT_DATE)[0]);
 
 // ---------- tolerant JSON reader ----------
 // Same result as JSON.parse on valid JSON. Also takes smart quotes as quotes, unescaped quotes inside
