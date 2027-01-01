@@ -3,7 +3,7 @@ import { T } from './text.js';
 import * as store from './store.js';
 import * as photos from './photos.js';
 import { h, miniForm, btn, icon, swap, say, guard } from './ui-dom.js';
-import { openSheet, closeSheets } from './ui-nav.js';
+import { openSheet, closeSheets, settle } from './ui-nav.js';
 
 export async function addFiles(goalId, files) {
   let ok = 0, last = null, err = null;
@@ -50,14 +50,16 @@ function picker(s, goalId, { onadd, failed, depth = () => 1 }) {
       try {
         const photo = await c.ready.catch(() => c.load(c.stop.signal)); // one more try for a bad connection
         if (s.gone) return;
+        chosen.delete(key); // from here on it is being saved: going back must not offer it again
         last = (await store.addPhoto(goalId, photo)).id; ok++;
-        chosen.delete(key); c.tile.number(0);
-      } catch (e) { if (s.gone) return; err = e; left.push(c); }
+        c.tile.number(0);
+      } catch (e) { if (s.gone) return; err = e; chosen.set(key, c); left.push(c); }
     }
     busy = false; go.disabled = false;
     if (last) onadd?.(last);
-    if (!left.length) { sent = true; await closeSheets(depth()); return say(T.photosAdded(ok)); }
-    show();
+    if (s.gone) return;
+    if (!left.length) { sent = true; settle(); await closeSheets(depth()); settle(); return say(T.photosAdded(ok)); }
+    show(); go.focus({ preventScroll: true });
     say((ok ? T.photosAdded(ok) + ' ' : '') + failed(err, left.length));
   }
   s.foot.append(go); s.body.append(said); show();
@@ -69,7 +71,7 @@ function picker(s, goalId, { onadd, failed, depth = () => 1 }) {
       if (sent || !list.length) return;
       setTimeout(() => say(T.notAdded(list.length), T.addThem, () => guard(async () => {
         let ok = 0;
-        for (const c of list) try { await store.addPhoto(goalId, await c.ready.catch(() => c.load(c.stop.signal))); ok++; } catch { /* counted below */ }
+        for (const [i, c] of list.entries()) try { say(T.adding(i + 1, list.length)); await store.addPhoto(goalId, await c.ready.catch(() => c.load(c.stop.signal))); ok++; } catch { /* counted below */ }
         say((ok ? T.photosAdded(ok) + ' ' : '') + (ok < list.length ? T.someNotAdded(list.length - ok) : ''));
       })), 0);
     } };

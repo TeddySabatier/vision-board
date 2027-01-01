@@ -9,6 +9,14 @@ const state = (extra = {}) => ({ vb: 1, tab, under, depth: stack.length, ...extr
 const push = s => { if (useHistory) try { history.pushState(s, ''); } catch { useHistory = false; } };
 const replace = s => { if (useHistory) try { history.replaceState(s, ''); } catch { useHistory = false; } };
 
+// When the app itself goes back (a page closes after its button), a second tap of the same finger is not meant.
+let movedAt = -1e9, calmUntil = 0;
+const goBack = n => { movedAt = performance.now(); history.go(-n); };
+export const byApp = () => performance.now() - movedAt < 1000;
+// for a moment no tap counts: the page under the finger has just changed after a wait
+export const settle = (ms = 600) => { calmUntil = performance.now() + ms; };
+export const settling = () => performance.now() < calmUntil;
+
 export function startNav(fn) {
   onTab = fn;
   try { const s = history.state; if (s?.vb) { tab = s.tab; under = s.under; } } catch {}
@@ -42,7 +50,7 @@ export const currentTab = () => tab;
 export function goTab(t) {
   hush();
   if (t === tab) { scrollTo({ top: 0, behavior: 'smooth' }); return; }
-  if (t === 'board' && under && useHistory) { toBoard = true; history.back(); return; }
+  if (t === 'board' && under && useHistory) { toBoard = true; goBack(1); return; }
   const first = tab === 'board';
   tab = t;
   if (first) { under = true; push(state()); } else { if (t === 'board') under = false; replace(state()); }
@@ -96,7 +104,7 @@ export function closeSheets(n = 1) {
     if (!useHistory) return finish();
     const t = setTimeout(finish, 600);
     waiting.push(() => { clearTimeout(t); finish(); });
-    history.go(-n);
+    goBack(n);
   });
 }
 export const closeAll = () => closeSheets(stack.length);

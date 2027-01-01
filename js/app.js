@@ -1,7 +1,7 @@
 import { T } from './text.js';
 import * as store from './store.js';
 import { h, icon, say, hush } from './ui-dom.js';
-import { startNav, goTab, currentTab, updateSheets } from './ui-nav.js';
+import { startNav, goTab, currentTab, updateSheets, byApp, settling } from './ui-nav.js';
 import { drawBoard } from './ui-board.js';
 import { drawGoals } from './ui-goals.js';
 import { drawMap, leaveMap } from './ui-map.js';
@@ -38,12 +38,13 @@ addEventListener('pointerdown', e => {
   tap = { at: e.timeStamp, x: e.clientX, y: e.clientY };
 }, true);
 addEventListener('click', e => {
-  if (!twice || !e.detail || e.target.closest?.('.counter, .page.map, textarea, input:not([type=checkbox])')) return;
+  if (!(twice || settling()) || !e.detail || e.target.closest?.('.counter, .page.map, textarea, input:not([type=checkbox])')) return;
   e.preventDefault(); e.stopPropagation();
 }, true);
 
-// typing or going back in between means the second tap is meant
-for (const t of ['input', 'popstate']) addEventListener(t, () => { tap.at = -1e9; }, true);
+// typing, or going back with the phone's own button, means the second tap is meant
+addEventListener('input', () => { tap.at = -1e9; }, true);
+addEventListener('popstate', () => { if (!byApp()) tap.at = -1e9; }, true);
 
 let asked = false;
 const redraw = () => { if (asked) return; asked = true; queueMicrotask(() => { asked = false; draw(); updateSheets(); }); };
