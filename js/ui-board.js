@@ -47,7 +47,7 @@ export async function openNew(idea = '') {
       swap(often, r && choices({ label: T.often, value: 'r', options: [{ value: 'r', label: T.newRhythm(r), icon: 'repeat' }, { value: 'o', label: T.once }], onpick: v => { once = v === 'o'; } }));
     };
     input.addEventListener('input', () => { err.hidden = true; clearTimeout(wait); wait = setTimeout(() => keepDraft(input.value), 400); look(); });
-    s.onclose = () => { clearTimeout(wait); if (added) keepDraft(kept); else if (input.value !== idea || !last.hidden) keepDraft(input.value.trim()); };
+    s.onclose = () => { clearTimeout(wait); if (added) keepDraft(kept); else if (input.value !== idea || !last.hidden) keepDraft(input.value.trim() || kept); };
     const last = h('p', { class: 'tip', role: 'status', hidden: true });
     // Once added, the person is back where they were, or writes the next one: never left on the goal's page.
     const add = another => {

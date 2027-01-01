@@ -23,7 +23,7 @@ export async function start(id, { leave = false } = {}) {
     holdUntil = Infinity;
     await store.startGoal(id, opts);
     holdUntil = performance.now() + 1000;
-    if (leave) { await closeAll(); await goTab('board', { top: true }); document.querySelector('main h1')?.focus({ preventScroll: true }); say(T.started); return true; }
+    if (leave) { await closeAll(); await goTab('board', { top: true }); requestAnimationFrame(() => requestAnimationFrame(() => scrollTo({ top: 0, behavior: 'instant' }))); /* after the browser has put back its own place */ document.querySelector('main h1')?.focus({ preventScroll: true }); say(T.started); return true; }
     say(T.started, currentTab() === 'board' ? null : T.seeBoard, async () => { await closeAll(); goTab('board'); });
     return true;
   } catch (e) {

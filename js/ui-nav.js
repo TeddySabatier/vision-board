@@ -53,7 +53,7 @@ export const startsAtTop = () => { const f = fresh; fresh = false; return f; };
 // resolves once the tab is shown; async so that every path can be awaited
 export async function goTab(t, { top = false } = {}) {
   hush(); fresh = top && t !== tab;
-  if (t === tab) { scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  if (t === tab) { scrollTo({ top: 0, behavior: top ? 'instant' : 'smooth' }); return; }
   if (t === 'board' && under && useHistory) { toBoard = true; return new Promise(done => { waiting.push(done); setTimeout(done, 600); goBack(1); }); }
   const first = tab === 'board';
   tab = t;
