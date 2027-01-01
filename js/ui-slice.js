@@ -101,7 +101,7 @@ function openReview(r) {
       // the person's own words stay; what the AI understood is offered beside them
       const part = (key, label, box) => {
         const other = g[key] && x[key] && x[key] !== g[key] && h('div', { class: 'other' }, h('p', null, h('strong', null, T.understood + ' '), x[key]),
-          btn(T.useThis, { kind: 'quiet', k: 'use-' + key, 'aria-label': `${T.useThis}: ${label}`, onclick: () => { box.value = x[key]; box.dispatchEvent(new Event('input', { bubbles: true })); other.remove(); box.focus({ preventScroll: true }); } }));
+          btn(T.useThis, { k: 'use-' + key, 'aria-label': `${T.useThis}: ${label}`, onclick: () => { box.value = x[key]; box.dispatchEvent(new Event('input', { bubbles: true })); other.remove(); box.focus({ preventScroll: true }); } }));
         return h('div', { class: 'told' }, h('h3', null, label), box, other && box.value !== x[key] && other);
       };
       const ans = x.question && textBox({ value: e.answer ?? (from ? '' : g.start), label: T.answer, hint: T.answerHint, rows: 2, k: 'answer' });
