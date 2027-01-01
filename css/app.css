@@ -158,7 +158,7 @@ main { max-width: 74rem; margin: 0 auto; }
 .pickers { width: 100%; background: var(--surface); border-radius: var(--r); padding: 0 .9rem; text-align: start; }
 .pickers li + li { border-top: 1px solid var(--line); }
 .picker { display: flex; align-items: center; justify-content: space-between; gap: .5rem .9rem; padding: .7rem 0; flex-wrap: wrap; }
-.picker strong { flex: 1 1 9rem; font-weight: 600; }
+.picker strong { flex: 1 1 9rem; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
 .picker .goal-text { flex: 1 1 12rem; }
 .small .pickers { padding: 0; }
 
