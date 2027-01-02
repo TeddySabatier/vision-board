@@ -106,6 +106,8 @@ function canvas(el, { onclick }) {
     [...el.children].forEach((e, i) => { const r = rects[i]; if (!r) return; Object.assign(e.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px', rotate: r.r === undefined ? '' : r.r + 'deg', zIndex: r.r === undefined ? '' : String(order.indexOf(i) + 1) }); if (!e.matches('.held')) label(e, r, edge, look.text, em); });
   };
   const label = (e, r, edge, text, em) => {
+    const most = Math.min(r.w, r.h) * board.EDGE_MAX; for (const k of ['--bw', '--bw-plain']) edge > most ? e.style.setProperty(k, Math.min(most, parseFloat(el.style.getPropertyValue(k)) || 0) + 'px') : e.style.removeProperty(k);
+    edge = Math.min(edge, most);
     const photo = !!e.querySelector('.photo'), strong = e.querySelector('strong'), w = r.w - 2 * edge, ht = r.h - 2 * edge; if (!strong) return;
     const room = photo ? 24 : 10, try1 = size => {
       e.style.setProperty('--tf', size);
@@ -197,7 +199,7 @@ async function open() {
           btn(T.mkBigger, { icon: 'plus', cls: 'fast', disabled: !big, onclick: () => { const r = maker.resize(d, picked, 1, c.rects); if (r) set(r.d, r.at); } }),
           btn(T.mkSmaller, { icon: 'minus', cls: 'fast', disabled: !small, onclick: () => { const r = maker.resize(d, picked, -1, c.rects); if (r) set(r.d, r.at); } }),
           free() && btn(T.mkTilt, { icon: 'tilt', cls: 'fast', onclick: () => set(maker.move(d, picked, ratioAt(picked), { turn: d.items[picked].pos.r >= 15 ? -d.items[picked].pos.r - 15 : 5 }), picked) }),
-          free() && n > 1 && (maker.isTop(d, picked) ? btn(T.mkToBack, { icon: 'under', cls: 'fast', onclick: () => set(maker.move(d, picked, ratioAt(picked), { front: false }), picked) }) : btn(T.mkToFront, { icon: 'over', cls: 'fast', onclick: () => set(maker.move(d, picked, ratioAt(picked), { front: true }), picked) })),
+          free() && n > 1 && (maker.isTop(d, picked) ? btn(T.mkToBack, { icon: 'under', k: 'mk-z', cls: 'fast', onclick: () => set(maker.move(d, picked, ratioAt(picked), { front: false }), picked) }) : btn(T.mkToFront, { icon: 'over', k: 'mk-z', cls: 'fast', onclick: () => set(maker.move(d, picked, ratioAt(picked), { front: true }), picked) })),
           !free() && n > 1 && btn(T.mkSwap, { icon: 'repeat', 'aria-pressed': String(swapping), onclick: () => { swapping = !swapping; show(); } }),
           btn(T.mkOff, { icon: 'close', onclick: async () => { const at = picked; await set({ ...d, items: d.items.filter((_, k) => k !== at) }); (el.children[Math.min(at, d.items.length - 1)] || tools.querySelector('.btn'))?.focus({ preventScroll: true }); } }),
           btn(T.mkText, { icon: 'letters', onclick: () => openStyle(() => d, next => set(next, picked), 'text') }),
@@ -213,7 +215,9 @@ async function open() {
       if (strip) { strip.scrollLeft = at; if (on) { const l = on.offsetLeft - strip.offsetLeft; if (l < at) strip.scrollLeft = l - 30; else if (l + on.offsetWidth > at + strip.clientWidth) strip.scrollLeft = l + on.offsetWidth - strip.clientWidth + 30; } }
     }
     drag(el, c, (a, b) => set(maker.swapItems(d, a, b)), free);
-    dragFree(el, free, (i, change) => set(maker.move(d, i, ratioAt(i), { ...change, front: true }), picked));
+    dragFree(s.body, el, free, (i, change) => set(maker.move(d, i, ratioAt(i), { ...change, front: true }), picked),
+      // what is left of a movement within the limits of the board, so that nothing jumps when let go
+      (i, { dx, dy, k, turn }) => { const a = d.items[i].pos, b = maker.move(d, i, ratioAt(i), { dx, dy, k, turn }).items[i].pos; return { dx: b.x - a.x, dy: b.y - a.y, k: b.s / a.s, turn: b.r - a.r }; });
     el.addEventListener('keydown', e => {
       const way = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
       if (way && picked >= 0 && free()) { e.preventDefault(); const side = /Left|Right/.test(e.key); return set(maker.move(d, picked, ratioAt(picked), side ? { dx: way * .025 } : { dy: way * .015 }), picked); }
@@ -241,6 +245,7 @@ function drag(el, c, drop, free) {
   });
   el.addEventListener('pointermove', e => {
     if (!from || !e.isPrimary) return;
+    if (e.pointerType === 'mouse' && !e.buttons) { stop(); setTimeout(() => { el.dragged = false; }, 50); return; } // let go outside the window
     if (!moving && Math.hypot(e.clientX - x0, e.clientY - y0) < 8) return;
     if (!moving) { moving = el.dragged = true; from.classList.add('held'); try { from.setPointerCapture(e.pointerId); } catch {} }
     from.style.translate = `${e.clientX - x0}px ${e.clientY - y0}px`;
@@ -258,32 +263,34 @@ function drag(el, c, drop, free) {
 }
 
 // In the free template a picture goes where it is dropped. A second finger makes it larger or smaller, and turns it.
-function dragFree(el, free, drop) {
+function dragFree(stage, el, free, drop, within) {
   const at = new Map(); let from = null, moving = false, base = null, sum = null, rest = '';
   const now = () => { const [a, b] = [...at.values()]; return b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(20, Math.hypot(b.x - a.x, b.y - a.y)), a: Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI } : { x: a.x, y: a.y, d: 0, a: 0 }; };
   const change = () => { const n = now(), two = base.d && n.d; let t = two ? n.a - base.a : 0; t = ((t + 540) % 360) - 180; return { x: sum.x + n.x - base.x, y: sum.y + n.y - base.y, k: sum.k * (two ? n.d / base.d : 1), turn: sum.turn + t }; };
   const again = () => { sum = change(); base = null; }; // a finger came or went: go on from here
   const end = () => { from?.classList.remove('held'); if (from) { from.style.translate = from.style.scale = ''; from.style.rotate = rest; } from = null; moving = false; at.clear(); setTimeout(() => { el.dragged = false; }, 50); };
-  el.addEventListener('pointerdown', e => {
+  stage.addEventListener('pointerdown', e => { // the second finger may be next to the board
     if (!free() || e.button > 0 || at.size > 1) return;
     if (!from) { from = e.target.closest('.tile'); if (!from) return; sum = { x: 0, y: 0, k: 1, turn: 0 }; rest = from.style.rotate; el.dragged = false; } else again();
     at.set(e.pointerId, { x: e.clientX, y: e.clientY }); base = now();
   });
-  el.addEventListener('pointermove', e => {
+  stage.addEventListener('pointermove', e => {
     if (!from || !at.has(e.pointerId)) return;
+    if (e.pointerType === 'mouse' && !e.buttons) return end(); // let go outside the window
     at.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const c = change();
     if (!moving) { if (at.size < 2 && Math.hypot(c.x, c.y) < 8) return; moving = el.dragged = true; from.classList.add('held'); for (const id of at.keys()) try { from.setPointerCapture(id); } catch {} }
-    from.style.translate = `${c.x}px ${c.y}px`; from.style.scale = String(c.k); from.style.rotate = parseFloat(rest || 0) + c.turn + 'deg';
+    const w = el.clientWidth, ht = el.clientHeight, l = within(from.at, { dx: c.x / w, dy: c.y / ht, k: c.k, turn: c.turn });
+    from.style.translate = `${l.dx * w}px ${l.dy * ht}px`; from.style.scale = String(l.k); from.style.rotate = parseFloat(rest || 0) + l.turn + 'deg';
   });
   const up = e => {
     if (!from || !at.has(e.pointerId)) return;
-    if (e.type === 'pointercancel') return end();
+    if (e.type === 'pointercancel' && at.size < 2) return end();
     if (at.size > 1) { again(); at.delete(e.pointerId); base = now(); return; }
     const c = change(), i = from.at, was = moving, w = el.clientWidth, ht = el.clientHeight;
     end(); if (was) { el.dragged = true; drop(i, { dx: c.x / w, dy: c.y / ht, k: c.k, turn: c.turn }); }
   };
-  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
 }
 
 // Which pictures are on the board: tap to put one on or take it off.

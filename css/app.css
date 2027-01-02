@@ -409,7 +409,7 @@ summary { min-height: 3rem; display: flex; align-items: center; font-weight: 600
 .mk-pick p .icon { vertical-align: -.35rem; }
 .made[data-layout=free] .tile { box-shadow: 0 2px 6px rgb(20 5 12 / .45); }
 .made.edit[data-layout=free] .tile { transition-property: left, top, width, height, opacity, rotate; }
-.mk-template rect { stroke: var(--surface); stroke-width: 0; } .mk-template input[value=free] + span rect { stroke-width: 1.5; } .mk-template input[value=free]:checked + span rect { stroke: var(--plum); opacity: 1 !important; }
+.mk-template rect { stroke: var(--surface); stroke-width: 0; } .mk-template input[value=free] + span rect { stroke-width: 1.5; } .mk-template input[value=free]:checked + span rect { stroke: var(--plum); opacity: 1; } .mk-template input[value=free]:checked + span .sk1 { fill: #ffb3c4; } .mk-template input[value=free]:checked + span .sk2 { fill: #c98aa0; }
 .mk-frame { isolation: isolate; }
 .made.ring::after { content: ''; position: absolute; left: var(--ring-x); top: var(--ring-y); width: var(--ring-w); height: var(--ring-h); rotate: var(--ring-r); z-index: 98; outline: 4px solid var(--accent); outline-offset: 1px; border-radius: var(--br); pointer-events: none; }
 .made.ring:has(.held)::after { display: none; }
