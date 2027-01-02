@@ -327,7 +327,7 @@ function openReplace(get, set, at) {
     const mine = store.madeBoard().photos.map((id, i) => pic(id, T.mkOwnN(i + 1))), goals = store.goals().map(g => part(g.title, g.photos.map((id, i) => pic(id, T.mkGoalPic(g.title, i + 1)))));
     s.body.append(file, h('div', { class: 'mk-pick' },
       h('div', { class: 'ways' }, btn(matchMedia('(pointer:coarse)').matches ? T.fromPhone : T.fromDevice, { icon: 'phone', k: 'mr-file', onclick: () => file.click() }),
-        btn(T.findOnline, { icon: 'search', onclick: () => openOnline(store.BOARD, added, 1) }), btn(T.drawn, { icon: 'draw', onclick: () => openDrawings(store.BOARD, added, () => 2) })),
+        btn(T.findOnline, { icon: 'search', onclick: () => openOnline(store.BOARD, added, { extra: 1, one: true }) }), btn(T.drawn, { icon: 'draw', onclick: () => openDrawings(store.BOARD, added, () => 2, true) })),
       on.size > 1 && h('p', { class: 'soft' }, icon('repeat'), ' ', T.mkReplaceWhy), part(T.mkOwn, mine), goals));
   } });
 }
@@ -372,7 +372,7 @@ function openStyle(get, set, tab = 'ground') {
         h('fieldset', { class: 'mk-swatches' }, h('legend', null, T.mkPattern), PATTERNS.map(k => swatch('mk-pattern', k, T.mkPatterns[k], plain && bg.pattern === k, chip(bg.color, k), () => put({ pattern: k, photo: undefined })))),
         h('label', { class: 'step' }, h('input', { type: 'checkbox', class: 'tick', checked: !!bg.airy, 'data-k': 'mk-airy', onchange: e => put({ airy: e.target.checked }) }), h('span', null, T.mkAiry)),
         h('section', null, h('h2', null, T.mkPhotoGround),
-          h('div', { class: 'two' }, btn(matchMedia('(pointer:coarse)').matches ? T.fromPhone : T.fromDevice, { icon: 'phone', k: 'mk-gfile', onclick: () => file.click() }), btn(T.findOnline, { icon: 'search', onclick: () => openOnline(store.BOARD, id => put({ photo: id })) })),
+          h('div', { class: 'two' }, btn(matchMedia('(pointer:coarse)').matches ? T.fromPhone : T.fromDevice, { icon: 'phone', k: 'mk-gfile', onclick: () => file.click() }), btn(T.findOnline, { icon: 'search', onclick: () => openOnline(store.BOARD, id => put({ photo: id }), { one: true }) })),
           bg.photo && h('label', { class: 'step' }, h('input', { type: 'checkbox', class: 'tick', checked: bg.soft, 'data-k': 'mk-soft', onchange: e => put({ soft: e.target.checked }) }), h('span', null, T.mkSoft)),
           photos.length > 0 && h('ul', { class: 'found small' }, photos.map(([id, title], i) => { const img = h('img', { alt: '', loading: 'lazy' }); photoURL(id).then(u => { if (u) img.src = u; }).catch(() => {}); const t = pickTile(img, T.mkUseGround(title, i + 1)); t.b.dataset.k = 'mg' + id; t.number(bg.photo === id ? '\u2713' : 0); t.b.addEventListener('click', () => put({ photo: bg.photo === id ? undefined : id })); return h('li', null, t.b); })))];
     }

@@ -114,7 +114,7 @@ export const T = {
   addPhotos: 'Add photos', makeCover: 'Show first', removePhoto: 'Remove this photo',
   photoN: (i, c) => `Photo ${i} of ${c}`,
   photosAdded: c => `${n(c, 'photo', 'photos')} added.`, photoRemoved: 'Photo removed.',
-  pickSeveral: 'Tap all the pictures you like.', addN: c => `Add ${n(c, 'photo', 'photos')}`, nChosen: c => `${n(c, 'photo', 'photos')} chosen.`, noneChosen: 'No photo chosen.',
+  pickOne: 'Tap the picture you like.', pickSeveral: 'Tap all the pictures you like.', addN: c => `Add ${n(c, 'photo', 'photos')}`, nChosen: c => `${n(c, 'photo', 'photos')} chosen.`, noneChosen: 'No photo chosen.',
   notAdded: c => `${n(c, 'chosen photo was', 'chosen photos were')} not added.`, addThem: 'Add them', someNotAdded: c => `${n(c, 'photo', 'photos')} could not be added. Try again, or choose others.`,
   adding: (i, c) => `Adding photo ${i} of ${c}…`,
   photoErr: { type: 'This file is not a photo.', decode: 'This photo could not be opened. Try another one.' },
