@@ -162,12 +162,12 @@ function progressLine(g) {
   return h('span', { class: 'prog' }, h('span', { class: 'bar' }, fill), h('span', null, text));
 }
 // Titles keep whole words: smaller letters first, and only a very long word is cut.
-export function fitTile(e, height) {
+export function fitTile(e, height, least = 14.5) {
   const strip = e.querySelector('.strip'); if (!strip) return;
   const s = strip.querySelector('strong');
   e.classList.remove('tight', 'bare', 'cut'); s.style.fontSize = '';
   const px = parseFloat(getComputedStyle(s).fontSize);
-  for (let k = px; s.scrollWidth > s.clientWidth + 1 && k > 14.5; k -= 1) s.style.fontSize = k - 1 + 'px';
+  for (let k = px; s.scrollWidth > s.clientWidth + 1 && k > least; k -= 1) s.style.fontSize = k - 1 + 'px';
   if (s.scrollWidth > s.clientWidth + 1) e.classList.add('cut');
   const plain = e.matches('.plain-tile'); // words fill these tiles: measure the words themselves
   const room = plain ? [...strip.children].reduce((n, x) => n + x.offsetHeight + 10, -10) : strip.scrollHeight;
@@ -195,9 +195,9 @@ export async function drawBoard(root) {
   near?.disconnect();
   if (!now.length) {
     ro?.disconnect();
-    swap(root, !any && !done ? h('div', { class: 'welcome' }, emptyArt(), h('h1', { tabindex: -1 }, T.emptyTitle), h('p', null, T.emptyText),
+    swap(root, !any && !done ? h('div', { class: 'welcome' }, switcher, emptyArt(), h('h1', { tabindex: -1 }, T.emptyTitle), h('p', null, T.emptyText),
       btn(T.addFirst, { kind: 'main', icon: 'plus', cls: 'huge', onclick: () => openNew() }),
-      h('h2', null, T.ideasTitle), h('div', { class: 'ideas' }, T.ideas.map(t => btn(t, { onclick: () => openNew(t) }))))
+      h('h2', null, T.ideasTitle), h('div', { class: 'ideas' }, T.ideas.map(t => btn(t, { onclick: () => openNew(t) }))), makeCard())
       : h('div', { class: 'welcome' }, switcher, h('h1', { tabindex: -1 }, done ? T.nextUp(done) : T.pickTitle), h('p', null, done ? (later.length ? T.nextUpText : T.nextUpNew) : T.pickText),
         later.length > 0 && h('ul', { class: 'pickers' }, later.slice(0, 5).map(g => h('li', null, pickRow(g)))),
         h('div', { class: 'row' }, btn(T.addGoal, { icon: 'plus', kind: later.length ? 'plain' : 'main', onclick: () => openNew() }),

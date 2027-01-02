@@ -59,7 +59,7 @@ function canvas(el, { onclick }) {
         if (pic) photoURL(it.photo).then(u => { if (u) pic.src = u; }).catch(() => {});
         const fresh = h('button', { type: 'button', class: 'tile' + (it.photo ? '' : ' plain-tile'), style: it.photo ? null : { '--tile': t.color, '--tile-ink': inkOn(t.color) }, onclick: ev => onclick(fresh.at, ev) },
           pic, t.first && t.title && h('span', { class: 'strip' }, h('strong', null, t.title)));
-        if (e) { fresh.style.cssText += e.style.cssText; }
+        if (e) { for (const k of ['left', 'top', 'width', 'height']) fresh.style[k] = e.style[k]; }
         e = fresh; e.sign = sign;
       }
       e.at = i; e.dataset.k = 'mk' + k; e.setAttribute('aria-label', T.mkTile(t.title || T.mkPicture, i + 1)); next.set(k, e);
@@ -75,8 +75,9 @@ function canvas(el, { onclick }) {
   };
   const place = d => {
     const w = el.clientWidth, ht = el.clientHeight; if (!w || !ht) return;
+    const em = parseFloat(getComputedStyle(document.documentElement).fontSize) || 17;
     rects = maker.place(d.template, ratios(d), w, ht, Math.max(4, w / 56));
-    [...el.children].forEach((e, i) => { const r = rects[i]; if (!r) return; Object.assign(e.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); if (!e.matches('.held')) { fitTile(e, r.h); e.classList.toggle('mute', !!e.querySelector('.photo') && (r.w < 86 || r.h < 62)); } });
+    [...el.children].forEach((e, i) => { const r = rects[i]; if (!r) return; Object.assign(e.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); if (!e.matches('.held')) { fitTile(e, r.h, el.matches('.edit') ? 10.5 : 14.5); e.classList.toggle('mute', !!e.querySelector('.photo') && (r.w < 4.8 * em || r.h < 3.5 * em)); } });
   };
   return { draw, place, get rects() { return rects; } };
 }
@@ -106,16 +107,22 @@ function sketch(t, n) {
   return s;
 }
 
+let opening = false;
 export async function openMaker() {
+  if (opening || document.querySelector('.sheet.maker')) return;
+  opening = true;
+  try { await open(); } finally { opening = false; }
+}
+async function open() {
   await store.readyBoard();
   let d = known(store.madeBoard().design), fresh = false;
-  if (!d?.items.length) { d = maker.firstBoard(store.goals(), store.madeBoard().photos); fresh = true; }
+  if (!d) { d = maker.firstBoard(store.goals(), store.madeBoard().photos); fresh = true; }
   if (fresh && d.items.length) await store.saveDesign(d);
-  openSheet({ title: T.mkTitle, cls: 'maker', build(s) {
+  openSheet({ title: T.mkTitle, cls: 'maker', closeIcon: 'check', closeLabel: T.mkReady, build(s) {
     const past = []; let picked = -1, swapping = false, scrolled = 0, saving = Promise.resolve();
     const el = h('div', { class: 'mosaic made edit', role: 'group', 'aria-label': T.mkTitle });
     const stage = h('div', { class: 'mk-stage' }, el);
-    const undo = btn(T.undo, { icon: 'undo', kind: 'quiet', cls: 'fast', onclick: () => { const p = past.pop(); if (p) set(known(p), -1, false); } });
+    const undo = btn(T.undo, { icon: 'undo', kind: 'quiet', cls: 'fast', onclick: () => guard(async () => { const p = past.pop(); if (!p) return; undo.disabled = !past.length; await p.back?.(); set(known(p.d), -1, false); }) });
     s.head.append(undo);
     const tools = h('div', { class: 'mk-tools' }), said = h('p', { class: 'mk-said soft', role: 'status' });
     const c = canvas(el, { onclick: i => tap(i) });
@@ -124,9 +131,9 @@ export async function openMaker() {
       bar(); await c.draw(d, picked);
     };
     // one change: remembered for Undo, saved at once
-    function set(next, at = -1, keep = true) {
+    function set(next, at = -1, keep = true, back = null) {
       if (!next || next === d) return;
-      if (keep) { past.push(d); if (past.length > 60) past.shift(); }
+      if (keep) { past.push({ d, back }); if (past.length > 60) past.shift(); }
       d = next; picked = at; swapping = false; show();
       saving = saving.then(() => guard(() => store.saveDesign(d)));
     }
@@ -147,7 +154,7 @@ export async function openMaker() {
           btn(T.mkBigger, { icon: 'plus', cls: 'fast', disabled: !big, onclick: () => { const r = maker.resize(d, picked, 1, c.rects); if (r) set(r.d, r.at); } }),
           btn(T.mkSmaller, { icon: 'minus', cls: 'fast', disabled: !small, onclick: () => { const r = maker.resize(d, picked, -1, c.rects); if (r) set(r.d, r.at); } }),
           n > 1 && btn(T.mkSwap, { icon: 'repeat', 'aria-pressed': String(swapping), onclick: () => { swapping = !swapping; show(); } }),
-          btn(T.mkOff, { icon: 'close', onclick: () => set({ ...d, items: d.items.filter((_, k) => k !== picked) }) }))
+          btn(T.mkOff, { icon: 'close', onclick: () => { const at = picked; set({ ...d, items: d.items.filter((_, k) => k !== at) }); (el.children[Math.min(at, d.items.length - 1)] || tools.querySelector('.btn'))?.focus({ preventScroll: true }); } }))
           : n > 0 && h('fieldset', { class: 'mk-templates' }, h('legend', { class: 'sr' }, T.mkTemplate), maker.TEMPLATES.map(t => h('label', { class: 'mk-template' },
             h('input', { type: 'radio', name: 'mk-template', value: t, checked: d.template === t, 'data-k': 'tpl' + t, onchange: () => set({ ...d, template: t }) }), h('span', null, sketch(t, n), T.mkTemplates[t])))),
         it ? btn(T.mkDone, { icon: 'check', kind: 'second', cls: 'wide', onclick: () => { picked = -1; swapping = false; show(); } }) : h('div', { class: 'mk-row' },
@@ -163,13 +170,12 @@ export async function openMaker() {
       const way = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
       if (way && picked >= 0 && d.items[picked + way]) { e.preventDefault(); set(maker.swapItems(d, picked, picked + way), picked + way); }
     });
-    const pictures = () => openPictures(() => d, (next) => set(next));
+    const pictures = () => openPictures(() => d, next => set(next), (before, back) => { past.push({ d: before, back }); bar(); });
     const ro = new ResizeObserver(() => c.place(d)); ro.observe(el);
     // something was deleted elsewhere
     s.update = () => { const k = known(d); if (k.items.length !== d.items.length) { d = k; picked = -1; show(); } };
     s.onclose = () => { ro.disconnect(); };
     s.body.append(stage, tools);
-    s.foot.append(btn(T.mkReady, { kind: 'main', icon: 'check', cls: 'wide', onclick: async () => { await saving; await closeSheets(); } }));
     show();
   } });
 }
@@ -198,17 +204,19 @@ function drag(el, c, drop) {
     if (b != null) drop(a, b);
     if (was) setTimeout(() => { el.dragged = false; }, 50); // the click that follows a drag is not a tap
   });
-  for (const t of ['pointercancel', 'lostpointercapture']) el.addEventListener(t, e => { if (t === 'pointercancel' || (moving && e.target === from)) stop(); /* the picture inside the tile loses the finger when the tile takes it */ });
+  for (const t of ['pointercancel', 'lostpointercapture']) el.addEventListener(t, e => { if (t === 'pointercancel' || (moving && e.target === from)) { stop(); setTimeout(() => { el.dragged = false; }, 50); } /* the picture inside the tile loses the finger when the tile takes it */ });
   el.addEventListener('dragstart', e => e.preventDefault());
 }
 
 // Which pictures are on the board: tap to put one on or take it off.
-function openPictures(get, set) {
+function openPictures(get, set, remember) {
   openSheet({ title: T.mkPicturesTitle, cls: 'online', build(s) {
     const box = h('div', { class: 'mk-pick' }), said = h('p', { class: 'sr', role: 'status' });
     let own = new Set(store.madeBoard().photos);
     const go = btn(' ', { kind: 'main', icon: 'check', cls: 'wide', k: 'mk-back', onclick: () => closeSheets() });
-    const file = h('input', { type: 'file', accept: 'image/*', multiple: true, class: 'sr', tabindex: -1, 'aria-hidden': 'true', onchange: async () => { const f = [...file.files]; file.value = ''; await addFiles(store.BOARD, f); } });
+    const file = h('input', { type: 'file', accept: 'image/*', multiple: true, class: 'sr', tabindex: -1, 'aria-hidden': 'true', onchange: async () => { const f = [...file.files]; file.value = ''; await addFiles(store.BOARD, f); late(); } });
+    // said last, after "photo added": a full board takes no more
+    const late = () => { const on = new Set(get().items.map(i => i.photo)); if (get().items.length >= maker.MAX_ITEMS && store.madeBoard().photos.some(p => !on.has(p))) setTimeout(() => say(T.mkFullAdded(maker.MAX_ITEMS)), 60); };
     const has = it => get().items.findIndex(i => keyOf(i) === keyOf(it));
     const full = () => { if (get().items.length < maker.MAX_ITEMS) return false; say(T.mkFull(maker.MAX_ITEMS)); return true; };
     const toggle = it => { const d = get(), at = has(it); if (at >= 0) set({ ...d, items: d.items.filter((_, i) => i !== at) }); else if (!full()) set({ ...d, items: [...d.items, { size: 1, ...it }] }); marks(); };
@@ -219,6 +227,17 @@ function openPictures(get, set) {
     }
     const tile = (it, label, content) => { const t = pickTile(content, label); t.b.dataset.k = 'mp' + keyOf(it); t.b.addEventListener('click', () => toggle(it)); tiles.push([it, t]); return t.b; };
     const pic = (id, label) => { const img = h('img', { alt: '', loading: 'lazy' }); photoURL(id).then(u => { if (u) img.src = u; }).catch(() => {}); return tile({ photo: id }, label, img); };
+    async function remove(id) {
+      const before = get(), at = before.items.findIndex(i => i.photo === id), undo = await store.removePhoto(store.BOARD, id);
+      remember(before, undo); // the Undo of the board brings it back too, also later
+      box.querySelector('.pick')?.focus({ preventScroll: true });
+      say(T.mkDeleted, T.undo, () => guard(async () => {
+        own.add(id); await undo();
+        const now = get();
+        if (at >= 0 && has({ photo: id }) < 0 && now.items.length < maker.MAX_ITEMS) set({ ...now, items: now.items.toSpliced(at, 0, before.items[at]) });
+        if (s.el.isConnected) { draw(); [...box.querySelectorAll('.pick')].find(x => x.dataset.k === 'mp' + id)?.focus({ preventScroll: true }); }
+      }));
+    }
     function draw() {
       tiles = [];
       const mine = store.madeBoard().photos, words = get().items.filter(i => i.words), goals = store.goals();
@@ -226,9 +245,9 @@ function openPictures(get, set) {
       const addWords = () => { const w = input.value.trim(); if (!w) return input.focus(); if (full()) return; const d = get(); if (has({ words: w }) < 0) set({ ...d, items: [...d.items, { words: w, color: d.items.filter(i => i.words).length % 6, size: 1 }] }); input.value = ''; draw(); };
       swap(box,
         h('div', { class: 'ways' }, btn(matchMedia('(pointer:coarse)').matches ? T.fromPhone : T.fromDevice, { icon: 'phone', k: 'mk-file', onclick: () => file.click() }),
-          btn(T.findOnline, { icon: 'search', onclick: () => openOnline(store.BOARD) }), btn(T.drawn, { icon: 'draw', onclick: () => openDrawings(store.BOARD) })),
+          btn(T.findOnline, { icon: 'search', onclick: () => openOnline(store.BOARD, late) }), btn(T.drawn, { icon: 'draw', onclick: () => openDrawings(store.BOARD, late) })),
         mine.length > 0 && h('section', null, h('h2', null, T.mkOwn), h('ul', { class: 'found' }, mine.map((id, i) => h('li', null, pic(id, T.mkOwnN(i + 1)),
-          btn(T.mkDelete, { kind: 'quiet', icon: 'trash', k: 'mk-del' + id, onclick: () => guard(async () => { const before = get(), undo = await store.removePhoto(store.BOARD, id); say(T.mkDeleted, T.undo, () => guard(async () => { await undo(); own = new Set(store.madeBoard().photos); set(before); draw(); })); }) }))))),
+          btn(T.mkDelete, { kind: 'quiet', icon: 'trash', k: 'mk-del' + id, onclick: () => guard(() => remove(id)) }))))),
         h('section', null, h('h2', null, T.mkWords), h('p', { class: 'soft' }, T.mkWordsWhy), miniForm({ class: 'quick' }, addWords, h('label', { for: 'mk-words', class: 'sr' }, T.mkWords), input, h('button', { class: 'btn plain' }, icon('plus'), h('span', null, T.mkWordsAdd))),
           words.length > 0 && h('div', { class: 'row' }, words.map(w => btn(w.words, { icon: 'close', 'aria-label': T.mkWordsOff(w.words), onclick: () => { toggle(w); draw(); } })))),
         goals.map(g => h('section', null, h('h2', null, g.title), h('ul', { class: 'found small' }, g.photos.length ? g.photos.map((id, i) => h('li', null, pic(id, T.mkGoalPic(g.title, i + 1))))
@@ -242,7 +261,6 @@ function openPictures(get, set) {
       own = new Set(now);
       const d = get(), room = maker.MAX_ITEMS - d.items.length, items = fresh.filter(p => !d.items.some(i => i.photo === p)).slice(0, room).map(photo => ({ photo, size: 1 }));
       if (items.length) set({ ...d, items: [...d.items, ...items] });
-      if (fresh.length > room) say(T.mkFull(maker.MAX_ITEMS));
       draw();
     };
     s.body.append(file, said, box); s.foot.append(go);

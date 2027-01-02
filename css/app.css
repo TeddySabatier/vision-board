@@ -339,8 +339,9 @@ summary { min-height: 3rem; display: flex; align-items: center; font-weight: 600
 .made .strip strong { font-size: .95rem; }
 .made .photo { filter: none; }
 .made.edit { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; width: auto; height: min(100cqh, 100cqw * 1692 / 1008); max-width: none; margin: 0; }
-.maker .sheet-body { display: flex; flex-direction: column; gap: .7rem; padding-bottom: .7rem; min-height: 0; }
-.mk-stage { flex: 1 1 18rem; min-height: 18rem; container-type: size; display: grid; place-items: center; }
+.maker .sheet-body { display: flex; flex-direction: column; flex: 1 0 auto; gap: .7rem; padding-bottom: calc(.8rem + var(--safe)); }
+.maker .sheet-head { flex-wrap: wrap; } .maker .sheet-title { flex: 1 1 5.5rem; }
+.mk-stage { flex: 1 1 auto; min-height: clamp(13rem, 42dvh, 20rem); container-type: size; display: grid; place-items: center; }
 .made .strip { padding: .3rem .5rem; }
 .made.edit .strip strong { font-size: .85rem; }
 .made .mute .strip { display: none; }
@@ -366,3 +367,9 @@ summary { min-height: 3rem; display: flex; align-items: center; font-weight: 600
 .mk-pick { gap: 1.5rem; }
 .found.small { grid-template-columns: repeat(auto-fill, minmax(min(100%, 6rem), 1fr)); }
 .mk-word { display: grid; place-items: center; height: 100%; padding: .4rem; background: var(--plum); color: var(--on-plum); font-weight: 600; line-height: 1.15; overflow: hidden; overflow-wrap: anywhere; }
+@media (max-height: 30rem) and (min-width: 36rem), (min-width: 56rem) {
+  .maker .sheet-in { max-width: 56rem; }
+  .maker .sheet-body { flex-direction: row; align-items: stretch; }
+  .mk-stage { flex: 1 1 40%; min-height: calc(100dvh - 9rem); } .mk-tools { flex: 1 1 60%; align-content: center; }
+}
+.made .strip, .made .strip strong { min-width: 0; max-width: 100%; }

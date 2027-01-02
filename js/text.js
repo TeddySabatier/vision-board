@@ -51,6 +51,7 @@ export const T = {
   mkFirst: 'Here is a first board from your goals.', mkTemplate: 'Layout', mkTemplates: { collage: 'Collage', single: 'Big photo', star: 'Centre', rows: 'Rows', columns: 'Columns', grid: 'Grid' },
   mkPictures: 'Pictures', mkShuffle: 'Shuffle', mkSurprise: 'Surprise', mkBigger: 'Bigger', mkSmaller: 'Smaller', mkSwap: 'Swap', mkOff: 'Take off', mkDone: 'OK', mkTitles: 'Titles',
   mkPicturesTitle: 'Pictures on my board', mkBack: c => `Back to my board (${c})`, mkOn: c => `${c} on the board.`, mkFull: m => `A board holds up to ${m} pictures. Take one off first.`,
+  mkFullAdded: m => `Kept under “Only for the board”. Your board already holds ${m} pictures: take one off to put it on.`,
   mkOwn: 'Only for the board', mkOwnN: i => `Board picture ${i}`, mkDelete: 'Delete', mkDeleted: 'Picture deleted.', mkGoalPic: (t, i) => `${t}, photo ${i}`, mkGoalTitle: t => `Title: ${t}`,
   mkWords: 'Add words', mkWordsWhy: 'A word or a short sentence that inspires you.', mkWordsHint: 'For example: Breathe', mkWordsAdd: 'Add', mkWordsOff: w => `Take off: ${w}`,
   mkMissing: c => `${n(c, 'goal is', 'goals are')} not on your board.`, mkAddThem: 'Add',
@@ -87,7 +88,7 @@ export const T = {
   backupSave: 'Keep a copy', backupLoad: 'Bring back a copy', backupSaved: 'Copy saved.',
   restoreTitle: 'Bring back this copy?',
   restoreWhat: (d, g, p) => `Saved on ${d}. It has ${n(g, 'goal', 'goals')} and ${n(p, 'photo', 'photos')}.`,
-  restoreWarn: c => c ? `It replaces the ${n(c, 'goal', 'goals')} on this device now.` : 'This device has no goals yet, so nothing is lost.',
+  restoreWarn: c => c ? `It replaces the ${n(c, 'goal', 'goals')} on this device now.` : 'This device has no goals yet, so nothing is lost.', restoreBoard: 'Your own board is replaced too.',
   restoreGo: 'Yes, bring it back', restoreDone: 'Your copy is back.',
   backupBad: 'This file is not a copy from Vision board. Choose the file you saved from this app.',
 

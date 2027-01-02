@@ -73,7 +73,7 @@ async function openRestore(f) {
   let b;
   try { b = await store.readBackup(f); } catch { return say(T.backupBad); }
   openSheet({ title: T.restoreTitle, cls: 'small', closeIcon: 'close', closeLabel: T.cancel, build(s) {
-    s.body.append(h('p', null, T.restoreWhat(niceFull(localOf(b.savedAt)), b.goalCount, b.photoCount)), h('p', null, h('strong', null, T.restoreWarn(store.goals().length))),
+    s.body.append(h('p', null, T.restoreWhat(niceFull(localOf(b.savedAt)), b.goalCount, b.photoCount)), h('p', null, h('strong', null, T.restoreWarn(store.goals().length)), store.madeBoard().design && ' ' + T.restoreBoard),
       h('div', { class: 'stack' }, btn(T.restoreGo, { kind: 'main', icon: 'upload', cls: 'wide', onclick: () => guard(async () => { 
       const had = store.goals().length > 0;
       const redraw = () => { forgetPhotos(); dispatchEvent(new Event('vb-redraw')); };
