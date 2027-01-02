@@ -322,20 +322,26 @@ function caption(ctx, tile, t, u, minSize, texts, scale = 1, radius = 0) {
 
 // One photo at a time in memory: twelve decoded photos are too much for a small phone.
 // In a collage every tile is a paper print, hung a little crooked. The turn stays inside the tile's own place.
+export const EDGE_MAX = 0.12; // a border never takes more of a small picture
 // `frame`: the border chosen for a board a person made.
 async function mosaic(ctx, tiles, rects, { dx, dy, u, radius, minSize, captions, texts, prints, frame, big = 1 }) {
-  const edge = frame ? Math.round(frame.edge * u) : prints ? Math.round(11 * u) : 0, paper = frame?.color || PAPER;
+  const edgeAll = frame ? Math.round(frame.edge * u) : prints ? Math.round(11 * u) : 0, paper = frame?.color || PAPER;
   if (frame) radius = frame.radius * u;
   minSize *= big;
-  for (let i = 0; i < tiles.length; i++) {
+  const order = tiles.map((_, i) => i).sort((a, b) => (rects[a].z ?? 0) - (rects[b].z ?? 0)); // what lies on top comes last
+  for (const i of order) {
+    const free = rects[i].r !== undefined;
     let t = { ...rects[i], x: rects[i].x + dx, y: rects[i].y + dy };
     const bmp = await openPhoto(tiles[i].photo);
+    if (free) { ctx.save(); ctx.translate(t.x + t.w / 2, t.y + t.h / 2); ctx.rotate((t.r * Math.PI) / 180); ctx.translate(-t.x - t.w / 2, -t.y - t.h / 2); }
     ctx.save();
-    if (prints) {
+    if (free) { ctx.save(); ctx.shadowColor = 'rgb(20 5 12 / .45)'; ctx.shadowBlur = 16 * u; ctx.shadowOffsetY = 5 * u; box(ctx, t.x, t.y, t.w, t.h, radius, paper); ctx.restore(); }
+    if (prints && !free) {
       const turn = [-0.014, 0.012, 0.016, -0.011][i % 4], sw = Math.abs(turn) * t.h / 2, sh = Math.abs(turn) * t.w / 2;
       t = { x: t.x + sw, y: t.y + sh, w: t.w - 2 * sw, h: t.h - 2 * sh };
       if (bmp || frame?.all) { ctx.translate(t.x + t.w / 2, t.y + t.h / 2); ctx.rotate(turn); ctx.translate(-t.x - t.w / 2, -t.y - t.h / 2); }
     }
+    const edge = Math.min(edgeAll, Math.min(t.w, t.h) * EDGE_MAX);
     let inner = radius;
     if (edge && (bmp || frame?.all)) {
       box(ctx, t.x, t.y, t.w, t.h, radius, paper);
@@ -345,6 +351,7 @@ async function mosaic(ctx, tiles, rects, { dx, dy, u, radius, minSize, captions,
     if (bmp) { cover(ctx, bmp, t); bmp.close(); } else poster(ctx, tiles[i], t, u, minSize, texts, big);
     ctx.restore();
     if (bmp && captions && tiles[i].first) caption(ctx, tiles[i], t, u, minSize, texts, big, inner);
+    if (free) ctx.restore();
   }
 }
 
@@ -490,8 +497,11 @@ async function a4({ paper, goals, getPhoto, layout, big, month, width, texts, wh
   const end = creditTop - (credit.length ? 40 : 0);
 
   if (whole) { // only pictures and titles, over the whole page
-    const rects = made ? made.place(inner, end - top, back && back.bg.airy ? 60 : 24) : wallTiles(tiles.length, layout, inner, end - top, 24, tiles.length > 15 ? 4 : tiles.length > 4 ? 3 : 2);
-    await mosaic(ctx, tiles, rects, { dx: A4.m, dy: top, u: 2, radius: 20, minSize: 44, captions: true, texts, prints: layout === 'collage', frame: made?.look, big: made?.look.text });
+    const under = made?.design?.template === 'free' ? 60 : 0;
+    ctx.save(); if (under) { ctx.beginPath(); ctx.rect(0, top - 20, A4.w, A4.h); ctx.clip(); } // a large or turned picture never covers the title
+    const rects = made ? made.place(inner, end - top - under, back && back.bg.airy ? 60 : 24) : wallTiles(tiles.length, layout, inner, end - top, 24, tiles.length > 15 ? 4 : tiles.length > 4 ? 3 : 2);
+    await mosaic(ctx, tiles, rects, { dx: A4.m, dy: top + under, u: 2, radius: 20, minSize: 44, captions: true, texts, prints: layout === 'collage', frame: made?.look, big: made?.look.text });
+    ctx.restore();
     if (back && credit.length) box(ctx, A4.m - 20, creditTop - 14, inner + 40, credit.length * 27 * LEAD + 28, 10, PAPER);
     drawLines(ctx, credit, A4.m, creditTop, 27, '#5a4650', 400);
     return toPng(c);

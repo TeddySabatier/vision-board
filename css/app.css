@@ -353,7 +353,7 @@ summary { min-height: 3rem; display: flex; align-items: center; font-weight: 600
 .made.edit .strip strong { font-size: calc(.85rem * var(--tf, 1)); }
 .made .mute .strip { display: none; }
 .made.edit .tile { transition: left .28s, top .28s, width .28s, height .28s, opacity .15s; cursor: grab; touch-action: none; }
-.made.edit .tile.held { transition: none; z-index: 5; opacity: .88; cursor: grabbing; box-shadow: 0 8px 0 rgb(43 10 26 / .25); pointer-events: none; }
+.made.edit .tile.held { transition: none; z-index: 99 !important; opacity: .88; cursor: grabbing; box-shadow: 0 8px 0 rgb(43 10 26 / .25); pointer-events: none; }
 .made.edit .tile.over, .made.edit .tile.picked { outline: 4px solid var(--accent); outline-offset: 1px; z-index: 3; }
 .maker .sheet-body { background: var(--ground); padding-top: .8rem; }
 .mk-tools { display: grid; gap: .6rem; grid-template-columns: minmax(0, 1fr); align-content: end; min-height: 10.6rem; flex: none; }
@@ -407,3 +407,10 @@ summary { min-height: 3rem; display: flex; align-items: center; font-weight: 600
 }
 .mk-one { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.3rem, 1fr)); } .mk-one .btn:last-child { grid-column-end: span 2; }
 .mk-pick p .icon { vertical-align: -.35rem; }
+.made[data-layout=free] .tile { box-shadow: 0 2px 6px rgb(20 5 12 / .45); }
+.made.edit[data-layout=free] .tile { transition-property: left, top, width, height, opacity, rotate; }
+.mk-template rect { stroke: var(--surface); stroke-width: 0; } .mk-template input[value=free] + span rect { stroke-width: 1.5; } .mk-template input[value=free]:checked + span rect { stroke: var(--plum); opacity: 1; } .mk-template input[value=free]:checked + span .sk1 { fill: #ffb3c4; } .mk-template input[value=free]:checked + span .sk2 { fill: #c98aa0; }
+.mk-frame { isolation: isolate; }
+.made.ring::after { content: ''; position: absolute; left: var(--ring-x); top: var(--ring-y); width: var(--ring-w); height: var(--ring-h); rotate: var(--ring-r); z-index: 98; outline: 4px solid var(--accent); outline-offset: 1px; border-radius: var(--br); pointer-events: none; }
+.made.ring:has(.held)::after { display: none; }
+.mk-one .btn:nth-child(8) { grid-column-end: auto; }
