@@ -3,6 +3,7 @@ import { T } from './text.js';
 import * as store from './store.js';
 import * as board from './board.js';
 import * as maker from './maker.js';
+import { DEFAULT, GROUNDS, PATTERNS, toneOf, roomOf, drawGround, randomGround } from './ground.js';
 import { h, btn, iconBtn, icon, swap, choices, say, guard, photoURL, photoInfo, miniForm } from './ui-dom.js';
 import { openSheet, closeSheets } from './ui-nav.js';
 import { addFiles, openOnline, openDrawings, pickTile } from './ui-photos.js';
@@ -18,17 +19,18 @@ const keyOf = it => it.photo || it.goal || it.words;
 function known(design) {
   if (!design) return null;
   const owner = goalOfPhoto(), own = new Set(store.madeBoard().photos);
-  return { ...design, items: design.items.filter(i => i.words || (i.photo ? owner.has(i.photo) || own.has(i.photo) : store.goal(i.goal))) };
+  const has = id => owner.has(id) || own.has(id), bg = design.bg?.photo && !has(design.bg.photo) ? { ...design.bg, photo: undefined } : design.bg;
+  return { ...design, bg, items: design.items.filter(i => i.words || (i.photo ? owner.has(i.photo) || own.has(i.photo) : store.goal(i.goal))) };
 }
 export const myDesign = () => { const d = known(store.madeBoard().design); return d?.items.length ? d : null; };
 
 // -> one tile per item, as board.js draws them
 async function tilesOf(design) {
-  const owner = goalOfPhoto(), named = new Set();
+  const owner = goalOfPhoto(), named = new Set(), all = store.goals().map(g => g.id);
   return Promise.all(design.items.map(async (it, i) => {
     if (it.words) return { title: it.words, color: board.COLORS[it.color], photo: null, first: true };
     const g = it.goal ? store.goal(it.goal) : owner.get(it.photo);
-    if (it.goal) { named.add(g.id); return { title: g.title, color: board.COLORS[i % board.COLORS.length], photo: null, first: true, goalId: g.id }; }
+    if (it.goal) { named.add(g.id); return { title: g.title, color: board.COLORS[Math.max(0, all.indexOf(g.id)) % board.COLORS.length], photo: null, first: true, goalId: g.id }; }
     const first = !!g && design.titles && !named.has(g.id); if (g) named.add(g.id);
     return { title: g?.title || '', photo: await store.getPhoto(it.photo).catch(() => null), first, goalId: g?.id };
   }));
@@ -41,12 +43,27 @@ export async function madePicture() {
   const d = myDesign(); if (!d) return null;
   await loaded(d);
   const shapes = ratios(d);
-  return { design: d, tiles: await tilesOf(d), place: (w, ht, gap) => maker.place(d.template, shapes, w, ht, gap) };
+  return { design: d, ground: { bg: d.bg || DEFAULT, photo: d.bg?.photo ? await store.getPhoto(d.bg.photo).catch(() => null) : null }, tiles: await tilesOf(d), place: (w, ht, gap) => maker.place(d.template, shapes, w, ht, gap) };
 }
 
+// one opened photo is kept: the same background is drawn many times
+let opened = { id: null };
+async function groundPhoto(id) {
+  if (opened.id !== id) opened = { id, bmp: store.getPhoto(id).then(p => createImageBitmap(p.blob, { imageOrientation: 'from-image' })).catch(() => null) };
+  return opened.bmp;
+}
 // The tiles on the screen. They are kept from one drawing to the next, so they glide to their new places.
 function canvas(el, { onclick }) {
-  let tiles = new Map(), rects = [];
+  let tiles = new Map(), rects = [], painted = '';
+  const back = h('canvas', { class: 'mk-ground', 'aria-hidden': 'true' }), frame = h('div', { class: 'mk-frame' }, back, el);
+  // the background: drawn again only when it or the size changed
+  const paint = async d => {
+    const w = frame.clientWidth, ht = frame.clientHeight, bg = d.bg || DEFAULT, sign = JSON.stringify([bg, w, ht]); if (!w || sign === painted) return;
+    painted = sign;
+    const bmp = bg.photo ? await groundPhoto(bg.photo) : null; if (sign !== painted) return;
+    const k = Math.min(3, devicePixelRatio || 1); back.width = w * k; back.height = ht * k;
+    drawGround(back.getContext('2d'), bg, back.width, back.height, { bmp });
+  };
   const draw = async (d, picked = -1) => {
     await loaded(d);
     const list = await tilesOf(d), next = new Map(), count = new Map();
@@ -74,12 +91,14 @@ function canvas(el, { onclick }) {
     place(d);
   };
   const place = d => {
+    const side = roomOf(d.bg).side; el.style.inset = `${side / 17.64}% ${side / 10.8}%`;
+    paint(d);
     const w = el.clientWidth, ht = el.clientHeight; if (!w || !ht) return;
     const em = parseFloat(getComputedStyle(document.documentElement).fontSize) || 17;
-    rects = maker.place(d.template, ratios(d), w, ht, Math.max(4, w / 56));
+    rects = maker.place(d.template, ratios(d), w, ht, Math.max(4, w * roomOf(d.bg).gap / 1080));
     [...el.children].forEach((e, i) => { const r = rects[i]; if (!r) return; Object.assign(e.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); if (!e.matches('.held')) { fitTile(e, r.h, el.matches('.edit') ? 10.5 : 14.5); e.classList.toggle('mute', !!e.querySelector('.photo') && (r.w < 4.8 * em || r.h < 3.5 * em)); } });
   };
-  return { draw, place, get rects() { return rects; } };
+  return { frame, draw, place, get rects() { return rects; } };
 }
 
 // The board itself, on the Board page.
@@ -92,7 +111,7 @@ export async function madeView() {
   watch?.disconnect(); watch = new ResizeObserver(() => c.place(d)); watch.observe(el);
   const on = new Set(d.items.map(i => i.goal || goalOfPhoto().get(i.photo)?.id)), missing = store.goals().filter(g => g.status !== 'done' && !on.has(g.id));
   const room = maker.MAX_ITEMS - d.items.length;
-  return [el, missing.length > 0 && room > 0 && h('div', { class: 'hint' }, h('p', null, T.mkMissing(missing.length)),
+  return [c.frame, missing.length > 0 && room > 0 && h('div', { class: 'hint' }, h('p', null, T.mkMissing(missing.length)),
     btn(T.mkAddThem, { kind: 'quiet', onclick: () => guard(() => store.saveDesign({ ...d, items: [...d.items, ...missing.slice(0, room).map(g => (g.photos[0] ? { photo: g.photos[0], size: 1 } : { goal: g.id, size: 1 }))] })) })),
   btn(T.mkChange, { icon: 'draw', kind: 'second', cls: 'wide', onclick: () => openMaker() })];
 }
@@ -121,11 +140,11 @@ async function open() {
   openSheet({ title: T.mkTitle, cls: 'maker', closeIcon: 'check', closeLabel: T.mkReady, build(s) {
     const past = []; let picked = -1, swapping = false, scrolled = 0, saving = Promise.resolve();
     const el = h('div', { class: 'mosaic made edit', role: 'group', 'aria-label': T.mkTitle });
-    const stage = h('div', { class: 'mk-stage' }, el);
     const undo = btn(T.undo, { icon: 'undo', kind: 'quiet', cls: 'fast', onclick: () => guard(async () => { const p = past.pop(); if (!p) return; undo.disabled = !past.length; await p.back?.(); set(known(p.d), -1, false); }) });
     s.head.append(undo);
     const tools = h('div', { class: 'mk-tools' }), said = h('p', { class: 'mk-said soft', role: 'status' });
     const c = canvas(el, { onclick: i => tap(i) });
+    const stage = h('div', { class: 'mk-stage' }, c.frame);
     const show = async () => {
       stage.hidden = !d.items.length;
       bar(); await c.draw(d, picked);
@@ -134,8 +153,9 @@ async function open() {
     function set(next, at = -1, keep = true, back = null) {
       if (!next || next === d) return;
       if (keep) { past.push({ d, back }); if (past.length > 60) past.shift(); }
-      d = next; picked = at; swapping = false; show();
+      d = next; picked = at; swapping = false; const shown = show();
       saving = saving.then(() => guard(() => store.saveDesign(d)));
+      return shown;
     }
     function tap(i) {
       if (el.dragged) return;
@@ -154,14 +174,15 @@ async function open() {
           btn(T.mkBigger, { icon: 'plus', cls: 'fast', disabled: !big, onclick: () => { const r = maker.resize(d, picked, 1, c.rects); if (r) set(r.d, r.at); } }),
           btn(T.mkSmaller, { icon: 'minus', cls: 'fast', disabled: !small, onclick: () => { const r = maker.resize(d, picked, -1, c.rects); if (r) set(r.d, r.at); } }),
           n > 1 && btn(T.mkSwap, { icon: 'repeat', 'aria-pressed': String(swapping), onclick: () => { swapping = !swapping; show(); } }),
-          btn(T.mkOff, { icon: 'close', onclick: () => { const at = picked; set({ ...d, items: d.items.filter((_, k) => k !== at) }); (el.children[Math.min(at, d.items.length - 1)] || tools.querySelector('.btn'))?.focus({ preventScroll: true }); } }))
-          : n > 0 && h('fieldset', { class: 'mk-templates' }, h('legend', { class: 'sr' }, T.mkTemplate), maker.TEMPLATES.map(t => h('label', { class: 'mk-template' },
+          btn(T.mkOff, { icon: 'close', onclick: async () => { const at = picked; await set({ ...d, items: d.items.filter((_, k) => k !== at) }); (el.children[Math.min(at, d.items.length - 1)] || tools.querySelector('.btn'))?.focus({ preventScroll: true }); } }),
+          !it.words && btn(T.mkTitles, { icon: 'letters', cls: 'fast', 'aria-pressed': String(d.titles), onclick: () => set({ ...d, titles: !d.titles }, picked) }))
+          : n > 0 && h('fieldset', { class: 'mk-templates' }, h('legend', { class: 'sr' }, T.mkTemplate), maker.TEMPLATES.map(t => h('label', { class: 'mk-template fast' },
             h('input', { type: 'radio', name: 'mk-template', value: t, checked: d.template === t, 'data-k': 'tpl' + t, onchange: () => set({ ...d, template: t }) }), h('span', null, sketch(t, n), T.mkTemplates[t])))),
         it ? btn(T.mkDone, { icon: 'check', kind: 'second', cls: 'wide', onclick: () => { picked = -1; swapping = false; show(); } }) : h('div', { class: 'mk-row' },
           btn(T.mkPictures, { icon: 'photo', onclick: pictures }),
           n > 1 && btn(T.mkShuffle, { icon: 'shuffle', cls: 'fast', onclick: () => set(maker.shuffle(d)) }),
           n > 1 && btn(T.mkSurprise, { icon: 'first', cls: 'fast', onclick: () => set(maker.surprise(d)) }),
-          n > 0 && btn(T.mkTitles, { icon: 'letters', 'aria-pressed': String(d.titles), onclick: () => set({ ...d, titles: !d.titles }) })));
+          n > 0 && btn(T.mkGround, { icon: 'fill', onclick: () => openGround(() => d, next => set(next)) })));
       const strip = tools.querySelector('.mk-templates'), on = strip?.querySelector('input:checked')?.parentElement;
       if (strip) { strip.scrollLeft = at; if (on) { const l = on.offsetLeft - strip.offsetLeft; if (l < at) strip.scrollLeft = l - 30; else if (l + on.offsetWidth > at + strip.clientWidth) strip.scrollLeft = l + on.offsetWidth - strip.clientWidth + 30; } }
     }
@@ -173,7 +194,7 @@ async function open() {
     const pictures = () => openPictures(() => d, next => set(next), (before, back) => { past.push({ d: before, back }); bar(); });
     const ro = new ResizeObserver(() => c.place(d)); ro.observe(el);
     // something was deleted elsewhere
-    s.update = () => { const k = known(d); if (k.items.length !== d.items.length) { d = k; picked = -1; show(); } };
+    s.update = () => { const k = known(d); if (k.items.length !== d.items.length || k.bg?.photo !== d.bg?.photo) { d = k; picked = -1; show(); } };
     s.onclose = () => { ro.disconnect(); };
     s.body.append(stage, tools);
     show();
@@ -233,7 +254,8 @@ function openPictures(get, set, remember) {
       box.querySelector('.pick')?.focus({ preventScroll: true });
       say(T.mkDeleted, T.undo, () => guard(async () => {
         own.add(id); await undo();
-        const now = get();
+        let now = get();
+        if (before.bg?.photo === id && !now.bg?.photo) { now = { ...now, bg: { ...now.bg, photo: id } }; set(now); } // it was also the background
         if (at >= 0 && has({ photo: id }) < 0 && now.items.length < maker.MAX_ITEMS) set({ ...now, items: now.items.toSpliced(at, 0, before.items[at]) });
         if (s.el.isConnected) { draw(); [...box.querySelectorAll('.pick')].find(x => x.dataset.k === 'mp' + id)?.focus({ preventScroll: true }); }
       }));
@@ -264,6 +286,41 @@ function openPictures(get, set, remember) {
       draw();
     };
     s.body.append(file, said, box); s.foot.append(go);
+    draw();
+  } });
+}
+
+// The background: a colour, a pattern or a photo. The board stays in sight, so the effect is seen at once.
+function openGround(get, set) {
+  openSheet({ title: T.mkGroundTitle, cls: 'ground', build(s) {
+    const el = h('div', { class: 'mosaic made', inert: true }), c = canvas(el, { onclick() {} }), box = h('div', { class: 'mk-pick' }), look = h('div', { class: 'mk-look' }, c.frame);
+    const now = () => get().bg || { ...DEFAULT, airy: true };
+    const seen = () => ({ ...get(), bg: now() });
+    const put = bg => { set({ ...get(), bg: { ...now(), ...bg } }); draw(); };
+    const file = h('input', { type: 'file', accept: 'image/*', class: 'sr', tabindex: -1, 'aria-hidden': 'true', onchange: async () => { const f = [...file.files]; file.value = ''; const id = await addFiles(store.BOARD, f); if (id) put({ photo: id }); } });
+    const swatch = (group, value, label, on, look, pick) => h('label', { class: 'mk-swatch fast' }, h('input', { type: 'radio', name: group, value, checked: on, 'aria-label': label, 'data-k': group + value, onchange: pick }), h('span', null, look, h('span', { class: 'mk-name' }, label)));
+    const chip = (color, pattern) => { const e = h('canvas', { width: 180, height: 120, 'aria-hidden': 'true' }), x = e.getContext('2d'); x.scale(.5, .5); drawGround(x, { color, pattern }, 360, 240, { sunY: 150 }); return e; };
+    function draw() {
+      const bg = now(), photos = [...store.madeBoard().photos.map(id => [id, T.mkOwn]), ...store.goals().flatMap(g => g.photos.map(id => [id, g.title]))], plain = !bg.photo;
+      c.draw(seen(), -2);
+      swap(box,
+        h('fieldset', { class: 'mk-swatches' }, h('legend', null, T.mkColor), GROUNDS.map(k => swatch('mk-color', k, T.mkColors[k], plain && bg.color === k, h('i', { style: { background: toneOf(k)[0] } }), () => put({ color: k, photo: undefined })))),
+        h('fieldset', { class: 'mk-swatches' }, h('legend', null, T.mkPattern), PATTERNS.map(k => swatch('mk-pattern', k, T.mkPatterns[k], plain && bg.pattern === k, chip(bg.color, k), () => put({ pattern: k, photo: undefined })))),
+        h('label', { class: 'step' }, h('input', { type: 'checkbox', class: 'tick', checked: !!bg.airy, 'data-k': 'mk-airy', onchange: e => put({ airy: e.target.checked }) }), h('span', null, T.mkAiry)),
+        h('section', null, h('h2', null, T.mkPhotoGround),
+          h('div', { class: 'two' }, btn(matchMedia('(pointer:coarse)').matches ? T.fromPhone : T.fromDevice, { icon: 'phone', k: 'mk-gfile', onclick: () => file.click() }), btn(T.findOnline, { icon: 'search', onclick: () => openOnline(store.BOARD, id => put({ photo: id })) })),
+          bg.photo && h('label', { class: 'step' }, h('input', { type: 'checkbox', class: 'tick', checked: bg.soft, 'data-k': 'mk-soft', onchange: e => put({ soft: e.target.checked }) }), h('span', null, T.mkSoft)),
+          photos.length > 0 && h('ul', { class: 'found small' }, photos.map(([id, title], i) => { const img = h('img', { alt: '', loading: 'lazy' }); photoURL(id).then(u => { if (u) img.src = u; }).catch(() => {}); const t = pickTile(img, T.mkUseGround(title, i + 1)); t.b.dataset.k = 'mg' + id; t.number(bg.photo === id ? '\u2713' : 0); t.b.addEventListener('click', () => put({ photo: bg.photo === id ? undefined : id })); return h('li', null, t.b); })))); 
+    }
+    const ro = new ResizeObserver(() => {
+      c.place(seen());
+      // the preview stays in sight under the title, unless little room would be left for the choices
+      const top = s.head.offsetHeight, used = top + look.offsetHeight + s.foot.offsetHeight;
+      s.scroll.style.setProperty('--top', top + 'px'); s.scroll.classList.toggle('loose', used > innerHeight * .68 && !matchMedia('(max-height: 30rem) and (min-width: 36rem)').matches);
+    }); ro.observe(el); ro.observe(s.head); s.onclose = () => ro.disconnect();
+    s.head.append(btn(T.mkRandom, { icon: 'shuffle', kind: 'quiet', cls: 'fast', onclick: () => { set({ ...get(), bg: randomGround(now()) }); draw(); } }));
+    s.body.append(file, look, box);
+    s.foot.append(btn(T.mkGroundDone, { kind: 'main', icon: 'check', cls: 'wide', onclick: () => closeSheets() }));
     draw();
   } });
 }

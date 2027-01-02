@@ -1,5 +1,6 @@
 // The board a person makes: which pictures, in which order and size, in which template.
 // Pure functions: no screen, no storage.
+import { cleanGround } from './ground.js';
 import { layoutTiles, wallTiles } from './board.js';
 
 export const TEMPLATES = ['collage', 'single', 'star', 'rows', 'columns', 'grid'];
@@ -127,5 +128,5 @@ export function cleanDesign(d) {
     const words = s(i.words, 80).trim();
     return words ? { words, color: Math.max(0, Math.floor(Number(i.color) || 0)) % 6, ...base } : null;
   }).filter(Boolean).slice(0, MAX_ITEMS);
-  return { template: TEMPLATES.includes(d.template) ? d.template : 'collage', titles: d.titles !== false, items };
+  return { template: TEMPLATES.includes(d.template) ? d.template : 'collage', titles: d.titles !== false, items, ...(cleanGround(d.bg) && { bg: cleanGround(d.bg) }) };
 }

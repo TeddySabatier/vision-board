@@ -1,5 +1,7 @@
 // The vision board as a picture: phone wallpaper and A4 page.
 
+import { drawGround, DEFAULT, roomOf } from './ground.js';
+
 export const LAYOUTS = ['collage', 'grid', 'single'];
 const MAX_TILES = 12;
 
@@ -352,19 +354,23 @@ function canvasOf(w, h) {
   return [c, ctx];
 }
 
+async function ground(ctx, { bg, photo }, w, h, sunY) {
+  const bmp = await openPhoto(photo);
+  drawGround(ctx, bg, w, h, { bmp, sunY });
+  bmp?.close();
+}
+
 async function wallpaper({ goals, getPhoto, layout, big, width, height, texts, whole, made }) {
   const size = phoneSize();
   const W = Math.round(width || size.width), H = Math.round(height || size.height);
   const [c, ctx] = canvasOf(W, H);
   const u = Math.min(W / 1080, H / 1700);
-  ctx.fillStyle = PLUM; ctx.fillRect(0, 0, W, H);
   const tiles = made ? made.tiles : await boardTiles(goals, getPhoto, whole ? { max: WALL_MAX } : { layout, big });
   if (made) whole = true;
-  const side = Math.round(36 * u), gap = Math.round(18 * u);
+  const space = roomOf(made?.ground.bg), side = Math.round(space.side * u), gap = Math.round(space.gap * u);
   const top = Math.round(H * 0.235), bottom = Math.round(H * 0.06); // clock above, gesture bar below
-  // A quiet sun rising behind the board; close enough in tone to keep the clock easy to read.
-  ctx.fillStyle = '#7c1a3f';
-  ctx.beginPath(); ctx.arc(W / 2, top + 40 * u, Math.min(W * 0.42, top * 0.86), 0, 7); ctx.fill();
+  // By default a quiet sun rises behind the board; close enough in tone to keep the clock easy to read.
+  await ground(ctx, made?.ground || { bg: DEFAULT }, W, H, top + 40 * u);
   const rects = made ? made.place(W - 2 * side, H - top - bottom, gap) : whole ? wallTiles(tiles.length, layout, W - 2 * side, H - top - bottom, gap, tiles.length > 15 ? 4 : tiles.length > 6 ? 3 : 2) : layoutTiles(tiles.length, layout, W - 2 * side, H - top - bottom, gap, tiles.map((t) => t.weight));
   await mosaic(ctx, tiles, rects, { dx: side, dy: top, u, radius: 18 * u, minSize: (tiles.length > 15 ? 23 : tiles.length > 8 && whole ? 30 : 36) * u, captions: true, texts, prints: layout === 'collage' });
   return toPng(c);
@@ -455,29 +461,33 @@ function creditText(tiles) {
   return seen.size ? 'Photos: ' + [...seen].join('  ·  ') : '';
 }
 
-async function a4({ goals, getPhoto, layout, big, month, width, texts, whole, made }) {
+async function a4({ paper, goals, getPhoto, layout, big, month, width, texts, whole, made }) {
   const k = width ? width / A4.w : 1; // smaller for a preview
   const [c, ctx] = canvasOf(A4.w * k, A4.h * k);
   ctx.scale(c.width / A4.w, c.height / A4.h);
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, A4.w, A4.h);
+  const back = paper && made?.ground; // printed only when asked: it takes a lot of ink
+  if (back) await ground(ctx, back, A4.w, A4.h, A4.h * 0.2);
   const list = goals.slice(0, whole ? WALL_MAX : MAX_TILES);
   const tiles = made ? made.tiles : await boardTiles(list, getPhoto, whole ? { max: WALL_MAX } : { layout, big });
   const mon = whole ? { title: month } : monthOf(month);
   const inner = A4.w - 2 * A4.m;
 
   const t = fitText(ctx, mon.title, inner, 190, 170, 90, 1, 800);
-  drawLines(ctx, t.lines, A4.m, A4.m - t.size * 0.12, t.size, RED, 800);
+  if (back) { ctx.font = font(t.size, 800); box(ctx, A4.m, A4.m - t.size * 0.2, widest(ctx, t.lines) + 80, t.size * 1.25, 16, PAPER); }
+  drawLines(ctx, t.lines, A4.m + (back ? 40 : 0), A4.m - t.size * 0.12, t.size, back ? '#c42a0c' : RED, 800);
   texts?.push({ x: A4.m, y: A4.m, w: inner, h: t.size, ink: RED, bg: ['#ffffff'], size: t.size, lines: t.lines });
   const top = A4.m + Math.round(t.size + 50);
 
   ctx.font = font(27, 400);
-  const credit = wrapText(ctx, creditText(tiles), inner, 5);
+  const credit = wrapText(ctx, creditText(back && back.photo ? [...tiles, back] : tiles), inner - 40, 5);
   const creditTop = A4.h - A4.m - credit.length * 27 * LEAD;
   const end = creditTop - (credit.length ? 40 : 0);
 
   if (whole) { // only pictures and titles, over the whole page
-    const rects = made ? made.place(inner, end - top, 24) : wallTiles(tiles.length, layout, inner, end - top, 24, tiles.length > 15 ? 4 : tiles.length > 4 ? 3 : 2);
+    const rects = made ? made.place(inner, end - top, back && back.bg.airy ? 60 : 24) : wallTiles(tiles.length, layout, inner, end - top, 24, tiles.length > 15 ? 4 : tiles.length > 4 ? 3 : 2);
     await mosaic(ctx, tiles, rects, { dx: A4.m, dy: top, u: 2, radius: 20, minSize: 44, captions: true, texts, prints: layout === 'collage' });
+    if (back && credit.length) box(ctx, A4.m - 20, creditTop - 14, inner + 40, credit.length * 27 * LEAD + 28, 10, PAPER);
     drawLines(ctx, credit, A4.m, creditTop, 27, '#5a4650', 400);
     return toPng(c);
   }
