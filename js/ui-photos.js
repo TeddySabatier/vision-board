@@ -19,7 +19,7 @@ export const addFiles = (goalId, files) => busy(async () => {
 
 // Choosing several pictures: each tap adds or removes one, a button at the bottom says how many and adds them all.
 // Nothing is saved before that button. load(signal) gives the photo; it starts at the tap, so adding is quick.
-function picker(s, goalId, { onadd, failed, depth = () => 1 }) {
+function picker(s, goalId, { onadd, failed, depth = () => 1, one = false }) { // one: only one picture is wanted, the first tap takes it
   const chosen = new Map(); // key -> { tile, load, stop, ready }, in the order of the taps
   let busy = false, sent = false;
   const go = btn(' ', { kind: 'main', icon: 'check', cls: 'wide', k: 'add-photos', onclick: () => send() });
@@ -37,9 +37,11 @@ function picker(s, goalId, { onadd, failed, depth = () => 1 }) {
     if (chosen.has(key)) { chosen.get(key).stop.abort(); chosen.delete(key); tile.number(0); } else {
       const stop = new AbortController(), ready = Promise.resolve().then(() => load(stop.signal));
       ready.catch(() => {}); // told when adding
+      if (one) for (const [k, c] of chosen) { c.stop.abort(); chosen.delete(k); c.tile.number(0); }
       chosen.set(key, { tile, load, stop, ready });
     }
     show();
+    if (one && chosen.size) send();
   }
   async function send() {
     if (busy || !chosen.size) return;
@@ -68,7 +70,7 @@ function picker(s, goalId, { onadd, failed, depth = () => 1 }) {
     close() {
       s.gone = true;
       const list = [...chosen.values()];
-      if (sent || !list.length) return;
+      if (sent || one || !list.length) return;
       setTimeout(() => say(T.notAdded(list.length), T.addThem, () => guard(async () => {
         let ok = 0;
         for (const [i, c] of list.entries()) try { say(T.adding(i + 1, list.length)); await store.addPhoto(goalId, await c.ready.catch(() => c.load(c.stop.signal))); ok++; } catch { /* counted below */ }
@@ -83,15 +85,15 @@ export function pickTile(img, label) {
 }
 
 // extra: pages under this one to leave too
-export function openOnline(goalId, onadd, extra = 0) {
+export function openOnline(goalId, onadd, { extra = 0, one = false } = {}) {
   const g = goalId === store.BOARD ? { title: '', note: '', vision: '' } : store.goal(goalId);
   openSheet({ title: T.onlineTitle, cls: 'online', build(s) {
     let ctl = null, page = 1, query = '';
     const grid = h('ul', { class: 'found' }), msg = h('div', { class: 'found-msg', role: 'status' }), more = h('div', { class: 'row center' });
     const words = photos.keywords(g);
     const input = h('input', { type: 'search', id: 'photo-q', value: Array.isArray(words) ? words.join(' ') : words || '', autocomplete: 'off', enterkeyhint: 'search' });
-    const fail = code => swap(msg, h('p', null, T.onlineErr[code] || T.onlineErr.blocked), btn(T.drawn, { icon: 'draw', onclick: () => openDrawings(goalId, onadd, () => (box.count() ? 1 : 2) + extra) }));
-    const box = picker(s, goalId, { onadd, failed: (e, n) => n > 1 ? T.someNotAdded(n) : T.onlineErr[e?.code] || T.onlineErr.download, depth: () => 1 + extra });
+    const fail = code => swap(msg, h('p', null, T.onlineErr[code] || T.onlineErr.blocked), btn(T.drawn, { icon: 'draw', onclick: () => openDrawings(goalId, onadd, () => (box.count() ? 1 : 2) + extra, one) }));
+    const box = picker(s, goalId, { onadd, failed: (e, n) => n > 1 ? T.someNotAdded(n) : T.onlineErr[e?.code] || T.onlineErr.download, depth: () => 1 + extra, one });
     async function run(next) {
       ctl?.abort(); const mine = ctl = new AbortController();
       if (!next) { page = 1; query = input.value.trim(); grid.replaceChildren(); }
@@ -115,17 +117,17 @@ export function openOnline(goalId, onadd, extra = 0) {
       return li;
     }
     s.onclose = () => { ctl?.abort(); box.close(); };
-    s.body.append(miniForm({ class: 'quick', role: 'search' }, () => { input.blur(); run(); }, h('label', { for: 'photo-q' }, T.onlineLabel), input, h('button', { class: 'btn main' }, icon('search'), h('span', null, T.onlineGo))), h('p', { class: 'soft' }, T.pickSeveral), grid, msg, more);
+    s.body.append(miniForm({ class: 'quick', role: 'search' }, () => { input.blur(); run(); }, h('label', { for: 'photo-q' }, T.onlineLabel), input, h('button', { class: 'btn main' }, icon('search'), h('span', null, T.onlineGo))), h('p', { class: 'soft' }, one ? T.pickOne : T.pickSeveral), grid, msg, more);
     if (query || input.value) run();
   } });
 }
 
 // depth: how many pages to leave once the pictures are added, so the person lands on the goal
-export function openDrawings(goalId, onadd, depth) {
+export function openDrawings(goalId, onadd, depth, one = false) {
   openSheet({ title: T.drawnTitle, cls: 'online', build(s) {
     const urls = [];
-    const grid = h('ul', { class: 'found' }), box = picker(s, goalId, { onadd, failed: () => T.oops, depth });
-    s.body.append(h('p', { class: 'soft' }, T.pickSeveral), grid);
+    const grid = h('ul', { class: 'found' }), box = picker(s, goalId, { onadd, failed: () => T.oops, depth, one });
+    s.body.append(h('p', { class: 'soft' }, one ? T.pickOne : T.pickSeveral), grid);
     s.onclose = () => { urls.forEach(u => URL.revokeObjectURL(u)); box.close(); };
     for (const key of photos.SCENES) {
       const img = h('img', { alt: '' }), t = pickTile(img, T.drawnN(key));
