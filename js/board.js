@@ -294,24 +294,24 @@ function cover(ctx, bmp, t) {
   ctx.drawImage(bmp, (bmp.width - sw) / 2, (bmp.height - sh) * 0.42, sw, sh, t.x, t.y, t.w, t.h);
 }
 
-function poster(ctx, tile, t, u, minSize, texts) {
+function poster(ctx, tile, t, u, minSize, texts, scale = 1) {
   const p = posterOf(tile.color);
   ctx.fillStyle = p.bg; ctx.fillRect(t.x, t.y, t.w, t.h);
   ctx.fillStyle = p.shape;
   ctx.beginPath(); ctx.arc(t.x + t.w, t.y + t.h, Math.min(t.w, t.h) * 0.62, 0, 7); ctx.fill();
   const pad = Math.max(22 * u, Math.min(t.w, t.h) * 0.1);
-  const big = Math.min(t.w * 0.19, t.h * 0.3, 150 * u);
+  const big = Math.min(t.w * 0.19, t.h * 0.3, 150 * u) * scale;
   const f = fitText(ctx, tile.title, t.w - 2 * pad, t.h - 2 * pad, Math.max(big, minSize), minSize, 7, 700);
   drawLines(ctx, f.lines, t.x + pad, t.y + pad, f.size, p.ink, 700);
   texts?.push({ x: t.x + pad, y: t.y + pad, w: t.w - 2 * pad, h: f.lines.length * f.size * LEAD, ink: p.ink, bg: [p.bg, p.shape], size: f.size, lines: f.lines });
 }
 
-function caption(ctx, tile, t, u, minSize, texts) {
-  const inset = Math.max(12 * u, Math.min(t.w, t.h) * 0.035);
-  const size0 = Math.max(minSize, Math.min(t.w * 0.075, t.h * 0.13, (u > 1.5 ? 46 : 62) * u));
+function caption(ctx, tile, t, u, minSize, texts, scale = 1, radius = 0) {
+  const inset = Math.max(12 * u, Math.min(t.w, t.h) * 0.035, radius * 0.3 + 4 * u); // clear of a round corner
+  const size0 = Math.max(minSize, Math.min(t.w * 0.075, t.h * 0.13, (u > 1.5 ? 46 : 62) * u) * scale);
   const padX = size0 * 0.5, padY = size0 * 0.34;
   const maxW = t.w - 2 * inset - 2 * padX;
-  const f = fitText(ctx, tile.title, maxW, t.h * 0.42, size0, minSize, 3);
+  const f = fitText(ctx, tile.title, maxW, t.h * (scale > 1 ? 0.5 : 0.42), size0, minSize, 3);
   ctx.font = font(f.size);
   const w = Math.min(maxW, widest(ctx, f.lines)) + 2 * padX, h = f.lines.length * f.size * LEAD + 2 * padY;
   const x = t.x + inset, y = t.y + t.h - inset - h;
@@ -322,24 +322,29 @@ function caption(ctx, tile, t, u, minSize, texts) {
 
 // One photo at a time in memory: twelve decoded photos are too much for a small phone.
 // In a collage every tile is a paper print, hung a little crooked. The turn stays inside the tile's own place.
-async function mosaic(ctx, tiles, rects, { dx, dy, u, radius, minSize, captions, texts, prints }) {
+// `frame`: the border chosen for a board a person made.
+async function mosaic(ctx, tiles, rects, { dx, dy, u, radius, minSize, captions, texts, prints, frame, big = 1 }) {
+  const edge = frame ? Math.round(frame.edge * u) : prints ? Math.round(11 * u) : 0, paper = frame?.color || PAPER;
+  if (frame) radius = frame.radius * u;
+  minSize *= big;
   for (let i = 0; i < tiles.length; i++) {
     let t = { ...rects[i], x: rects[i].x + dx, y: rects[i].y + dy };
     const bmp = await openPhoto(tiles[i].photo);
     ctx.save();
     if (prints) {
-      const turn = [-0.014, 0.012, 0.016, -0.011][i % 4], sw = Math.abs(turn) * t.h / 2, sh = Math.abs(turn) * t.w / 2, edge = Math.round(11 * u);
+      const turn = [-0.014, 0.012, 0.016, -0.011][i % 4], sw = Math.abs(turn) * t.h / 2, sh = Math.abs(turn) * t.w / 2;
       t = { x: t.x + sw, y: t.y + sh, w: t.w - 2 * sw, h: t.h - 2 * sh };
-      if (bmp) {
-        ctx.translate(t.x + t.w / 2, t.y + t.h / 2); ctx.rotate(turn); ctx.translate(-t.x - t.w / 2, -t.y - t.h / 2);
-        box(ctx, t.x, t.y, t.w, t.h, radius, PAPER);
-        t = { x: t.x + edge, y: t.y + edge, w: t.w - 2 * edge, h: t.h - 2 * edge };
-      }
+      if (bmp || frame?.all) { ctx.translate(t.x + t.w / 2, t.y + t.h / 2); ctx.rotate(turn); ctx.translate(-t.x - t.w / 2, -t.y - t.h / 2); }
     }
-    ctx.beginPath(); ctx.roundRect(t.x, t.y, t.w, t.h, prints && bmp ? radius / 2 : radius); ctx.clip();
-    if (bmp) { cover(ctx, bmp, t); bmp.close(); } else poster(ctx, tiles[i], t, u, minSize, texts);
+    let inner = radius;
+    if (edge && (bmp || frame?.all)) {
+      box(ctx, t.x, t.y, t.w, t.h, radius, paper);
+      t = { x: t.x + edge, y: t.y + edge, w: t.w - 2 * edge, h: t.h - 2 * edge }; inner = frame ? Math.max(0, radius - edge) : radius / 2;
+    }
+    ctx.beginPath(); ctx.roundRect(t.x, t.y, t.w, t.h, inner); ctx.clip();
+    if (bmp) { cover(ctx, bmp, t); bmp.close(); } else poster(ctx, tiles[i], t, u, minSize, texts, big);
     ctx.restore();
-    if (bmp && captions && tiles[i].first) caption(ctx, tiles[i], t, u, minSize, texts);
+    if (bmp && captions && tiles[i].first) caption(ctx, tiles[i], t, u, minSize, texts, big, inner);
   }
 }
 
@@ -372,7 +377,7 @@ async function wallpaper({ goals, getPhoto, layout, big, width, height, texts, w
   // By default a quiet sun rises behind the board; close enough in tone to keep the clock easy to read.
   await ground(ctx, made?.ground || { bg: DEFAULT }, W, H, top + 40 * u);
   const rects = made ? made.place(W - 2 * side, H - top - bottom, gap) : whole ? wallTiles(tiles.length, layout, W - 2 * side, H - top - bottom, gap, tiles.length > 15 ? 4 : tiles.length > 6 ? 3 : 2) : layoutTiles(tiles.length, layout, W - 2 * side, H - top - bottom, gap, tiles.map((t) => t.weight));
-  await mosaic(ctx, tiles, rects, { dx: side, dy: top, u, radius: 18 * u, minSize: (tiles.length > 15 ? 23 : tiles.length > 8 && whole ? 30 : 36) * u, captions: true, texts, prints: layout === 'collage' });
+  await mosaic(ctx, tiles, rects, { dx: side, dy: top, u, radius: 18 * u, minSize: (tiles.length > 15 ? 23 : tiles.length > 8 && whole ? 30 : 36) * u, captions: true, texts, prints: layout === 'collage', frame: made?.look, big: made?.look.text });
   return toPng(c);
 }
 
@@ -486,7 +491,7 @@ async function a4({ paper, goals, getPhoto, layout, big, month, width, texts, wh
 
   if (whole) { // only pictures and titles, over the whole page
     const rects = made ? made.place(inner, end - top, back && back.bg.airy ? 60 : 24) : wallTiles(tiles.length, layout, inner, end - top, 24, tiles.length > 15 ? 4 : tiles.length > 4 ? 3 : 2);
-    await mosaic(ctx, tiles, rects, { dx: A4.m, dy: top, u: 2, radius: 20, minSize: 44, captions: true, texts, prints: layout === 'collage' });
+    await mosaic(ctx, tiles, rects, { dx: A4.m, dy: top, u: 2, radius: 20, minSize: 44, captions: true, texts, prints: layout === 'collage', frame: made?.look, big: made?.look.text });
     if (back && credit.length) box(ctx, A4.m - 20, creditTop - 14, inner + 40, credit.length * 27 * LEAD + 28, 10, PAPER);
     drawLines(ctx, credit, A4.m, creditTop, 27, '#5a4650', 400);
     return toPng(c);
