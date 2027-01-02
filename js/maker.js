@@ -156,7 +156,7 @@ export function firstBoard(goals, own = []) {
   return { template: 'collage', titles: true, items: all.slice(0, MAX_ITEMS).map((it, i) => ({ ...it, size: i % 5 === 0 ? 1.7 : 1 })) };
 }
 // The border and the text. Lengths are for a board 1080 wide.
-export const BORDERS = { none: 0, thin: 16, thick: 36 };
+export const BORDERS = { none: 0, thin: 11, thick: 36 };
 export const BORDER_COLORS = { white: '#fffafb', cream: '#fff1dc', gold: '#dba93a', pink: '#ffb3c4', sage: '#b9d0b5', sky: '#a9cbe8', plum: '#6d1233', black: '#232025' };
 export const CORNERS = { square: 0, soft: 18, round: 64 };
 export const TEXTS = { small: 0.86, medium: 1, large: 1.4 };
@@ -170,7 +170,8 @@ export function randomBorder(now, rnd = Math.random) {
   const one = (o, not) => { const l = Object.keys(o).filter((k) => k !== not); return l[Math.floor(rnd() * l.length)]; };
   return { size: rnd() < 0.5 ? 'thin' : 'thick', color: one(BORDER_COLORS, now?.color), corner: one(CORNERS) };
 }
-const cleanBorder = (b) => (b && typeof b === 'object' ? { size: Object.hasOwn(BORDERS, b.size) ? b.size : 'thin', color: Object.hasOwn(BORDER_COLORS, b.color) ? b.color : 'white', corner: Object.hasOwn(CORNERS, b.corner) ? b.corner : 'soft' } : null);
+const oneOf = (o, v, other) => (typeof v === 'string' && Object.hasOwn(o, v) ? v : other);
+const cleanBorder = (b) => (b && typeof b === 'object' && !Array.isArray(b) ? { size: oneOf(BORDERS, b.size, 'thin'), color: oneOf(BORDER_COLORS, b.color, 'white'), corner: oneOf(CORNERS, b.corner, 'soft') } : null);
 // Accepts only what we know how to draw.
 export function cleanDesign(d) {
   if (!d || typeof d !== 'object' || !Array.isArray(d.items)) return null;

@@ -379,7 +379,7 @@ summary { min-height: 3rem; display: flex; align-items: center; font-weight: 600
 .mk-look { position: sticky; top: var(--top, 3.6rem); z-index: 2; background: var(--surface); margin-inline: calc(-1 * var(--pad)); padding: .3rem 0 .7rem; border-bottom: 1px solid var(--line); }
 .mk-mini { height: clamp(9rem, 34dvh, 22rem); aspect-ratio: 1080 / 1764; margin-inline: auto; position: relative; overflow: hidden; border-radius: var(--r); }
 .mk-mini .mk-frame { position: absolute; width: 20.5rem; max-width: none; transform-origin: 0 0; transform: scale(var(--k, .5)); }
-.mk-tabs { padding: .7rem var(--pad) 0; } .mk-tabs .choice-row { flex-wrap: nowrap; gap: .35rem; } .mk-tabs .choice { flex: 1 1 auto; } .mk-tabs .choice span { justify-content: center; padding-inline: .5rem; }
+.mk-tabs { padding: .7rem var(--pad) 0; } .mk-tabs .choice-row { gap: .35rem; } .mk-tabs .choice { flex: 1 1 auto; } .mk-tabs .choice span { justify-content: center; padding-inline: .5rem; }
 .mk-swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.2rem, 1fr)); gap: .5rem; }
 .mk-swatches legend { margin-bottom: .6rem; }
 .mk-swatch { position: relative; }
@@ -397,10 +397,12 @@ summary { min-height: 3rem; display: flex; align-items: center; font-weight: 600
   .mk-stage { flex: 1 1 40%; min-height: calc(100dvh - 9rem); } .mk-tools { flex: 1 1 60%; align-content: center; }
 }
 .made .strip, .made .strip strong { min-width: 0; max-width: 100%; }
+.made .tile:not(.plain-tile) .strip { max-width: calc(100% - .8rem); }
+.ground .mk-pick .choice span { padding-inline: .68rem; }
 .ground .sheet-head { flex-wrap: wrap; } .ground .sheet-title { flex: 1 1 5.5rem; }
 @media (max-height: 30rem) and (min-width: 36rem) {
   .ground .sheet-body { grid-template-columns: auto minmax(0, 1fr); gap: 1.2rem; }
-  .mk-look { align-self: start; margin: 0; border: 0; } .mk-mini { height: calc(100dvh - 12.5rem); min-height: 7rem; }
+  .mk-look { align-self: start; margin: 0; border: 0; } .mk-mini { height: calc(100dvh - 16rem); min-height: 5rem; }
   .ground .sheet-in { scroll-padding-block: 5rem 6rem; }
 }
 .mk-one { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.3rem, 1fr)); } .mk-one .btn:last-child { grid-column-end: span 2; }
