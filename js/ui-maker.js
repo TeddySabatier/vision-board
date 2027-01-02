@@ -102,11 +102,15 @@ function canvas(el, { onclick }) {
   };
   const label = (e, r, edge, text, em) => {
     const photo = !!e.querySelector('.photo'), strong = e.querySelector('strong'), w = r.w - 2 * edge, ht = r.h - 2 * edge; if (!strong) return;
-    if (photo && text > 1 && (w < 4.4 * em * text || ht < 3.3 * em * text)) text = 1; // a small picture gets normal letters
-    e.style.setProperty('--tf', text);
-    e.classList.toggle('mute', photo && (w < 4.4 * em * text || ht < 3.3 * em * text)); // too small to be read
-    fitTile(e, ht, (el.matches('.edit') ? 10.5 : 14.5) * Math.min(1, text));
-    if (!photo) strong.style.webkitLineClamp = Math.max(1, Math.min(6, Math.floor((ht - 10) / (parseFloat(getComputedStyle(strong).fontSize) * 1.15))));
+    const room = photo ? 24 : 10, try1 = size => {
+      e.style.setProperty('--tf', size);
+      const small = photo && (w < 4.4 * em * size || ht < 3.3 * em * size); e.classList.toggle('mute', small); if (small) return false; // too small to be read
+      fitTile(e, ht, (el.matches('.edit') ? 10.5 : 14.5) * Math.min(1, size));
+      const lines = Math.floor((ht - room) / (parseFloat(getComputedStyle(strong).fontSize) * 1.2)); // whole lines only
+      strong.style.webkitLineClamp = Math.max(1, Math.min(photo ? 2 : 6, lines));
+      return strong.scrollHeight <= strong.clientHeight + 3;
+    };
+    if (!try1(text) && text > 1) try1(1); // large letters only where the title fits
   };
   return { frame, draw, place, get rects() { return rects; } };
 }
