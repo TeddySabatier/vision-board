@@ -23,7 +23,7 @@ export function openSave(kind, scope = 'now') {
       try {
         const month = whole ? T.wholeTitle : new Date(store.today() + 'T12:00').toLocaleDateString(T.locale, { month: 'long', year: 'numeric' });
         const size = kind === 'wallpaper' ? board.phoneSize() : { width: 2480, height: 3508 };
-        const b = await board.renderBoard(kind, { goals, getPhoto: store.getPhoto, layout: whole && layout === 'single' ? 'collage' : layout, big, month, whole, ...size });
+        const b = await board.renderBoard(kind, { goals: whole ? board.forPicture(goals) : goals, getPhoto: store.getPhoto, layout: whole && layout === 'single' ? 'collage' : layout, big, month, whole, ...size });
         if (mine !== n || !s.el.isConnected) return;
         blob = b; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b);
         swap(view, h('img', { src: url, alt: T.previewAlt })); msg.hidden = true;

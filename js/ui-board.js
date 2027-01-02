@@ -105,13 +105,15 @@ const saveSection = v => h('section', { class: 'keep' }, h('h2', null, T.saveTit
   h('div', { class: 'pair' }, btn(T.saveWallpaper, { icon: 'phone', onclick: () => openSave('wallpaper', v) }), btn(T.saveA4, { icon: 'print', onclick: () => openSave('a4', v) })));
 
 // The whole board: one wall of photos, as long as it needs to be. Photos load when they come near.
+let near = null;
 async function drawWall(root, mine, switcher) {
   const lay = await getLayout(), goals = everything();
   const tiles = await board.boardTiles(goals, async id => ({ id, blob: true }), { max: goals.length, cap: goals.length < 4 ? 3 : goals.length < 7 ? 2 : 1 });
   if (mine !== run) return;
   const wall = h('div', { class: 'mosaic wall', role: 'group', 'aria-label': T.wholeLabel, 'data-layout': lay === 'grid' ? 'grid' : 'collage' });
   const byId = new Map(goals.map(g => [g.id, g]));
-  const near = new IntersectionObserver(list => { for (const e of list) {
+  near?.disconnect();
+  near = new IntersectionObserver(list => { for (const e of list) {
     const t = e.target.shown, el = e.target, has = el.querySelector('.photo');
     if (e.isIntersecting && !has) el.prepend(photo(t.photo.id, byId.get(t.goalId))); else if (!e.isIntersecting && has) has.remove();
   } }, { rootMargin: '900px 0px' });
@@ -120,20 +122,22 @@ async function drawWall(root, mine, switcher) {
   const place = () => {
     const w = wall.clientWidth; if (!w) return;
     const across = Math.max(1, Math.min(4, Math.round(w / (rem() * (w > 700 ? 16 : 10))))), side = w / across;
-    const tall = Math.round(els.length / across * side * (across === 1 ? .7 : 1.12));
+    const tall = Math.round(Math.max(els.length / across * side * (across === 1 ? .7 : 1.12), rem() * 17)); // one or two goals still make a board
     const rects = across === 1 ? els.map((_, i) => ({ x: 0, y: i * (tall / els.length), w, h: tall / els.length - 8 })) : board.wallTiles(els.length, lay, w, tall, 8, across);
     wall.style.height = tall + 'px';
     els.forEach((e, i) => { const r = rects[i]; Object.assign(e.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); fitTile(e, r.h); });
   };
   ro?.disconnect(); ro = new ResizeObserver(place); ro.observe(wall);
+  const y = root.querySelector('.wall') ? scrollY : null; // drawn again: stay at the same place
   swap(root, h('header', { class: 'top' }, h('h1', { tabindex: -1 }, T.wholeShort), btn(T.addGoal, { icon: 'plus', onclick: () => openNew() })),
     switcher, wall, h('div', { class: 'look' }, wallLook(lay, () => drawBoard(root))), saveSection('all'));
   place();
+  if (y !== null) scrollTo({ top: y, behavior: 'instant' });
 }
 
 function tileEl(t, goal, whole) {
   const tid = t.photo && (t.photo.id || t.photo);
-  return h('button', { type: 'button', class: 'tile' + (tid ? '' : ' plain-tile'), 'aria-label': T.openGoal(t.title), tabindex: t.first ? 0 : -1, 'aria-hidden': t.first ? null : 'true',
+  return h('button', { type: 'button', class: 'tile' + (tid ? '' : ' plain-tile'), 'aria-label': T.openGoal(t.title) + (whole && goal.status !== 'later' ? `, ${goal.status === 'done' ? T.isDone : T.doing}` : ''), tabindex: t.first ? 0 : -1, 'aria-hidden': t.first ? null : 'true',
     'data-k': 'tile' + goal.id + (t.first ? '' : tid), style: tid ? null : { '--tile': t.color, '--tile-ink': inkOn(t.color) }, onclick: () => openGoal(goal.id) },
     tid && !whole && photo(tid, goal), t.first && h('span', { class: 'pin', 'aria-hidden': 'true' }),
     t.first && h('span', { class: 'strip' }, h('strong', null, t.title), whole && goal.status === 'done' ? h('span', { class: 'state' }, icon('check'), T.isDone) : whole && goal.status === 'later' ? null : progressLine(goal) || (whole && h('span', { class: 'state' }, T.doing)), tid || whole ? null : h('span', { class: 'add-hint' }, icon('photo'), T.addPhotos)));
@@ -178,6 +182,7 @@ export async function drawBoard(root) {
   const shown = await getView(), switcher = viewChooser(shown, async v => { await setView(v); await drawBoard(root); });
   if (mine !== run) return;
   if (shown === 'all') return drawWall(root, mine, switcher);
+  near?.disconnect();
   if (!now.length) {
     ro?.disconnect();
     swap(root, !any && !done ? h('div', { class: 'welcome' }, emptyArt(), h('h1', { tabindex: -1 }, T.emptyTitle), h('p', null, T.emptyText),

@@ -115,11 +115,18 @@ export function wallTiles(n, layout, w, h, gap = 0, across = 2) {
   const look = layout === 'grid' ? 'grid' : 'collage', round = Math.min(w, h) >= 50 ? Math.round : (v) => v;
   return cut(h, counts, gap, round).flatMap((b, i) => {
     const turn = counts[i] > 1 ? i * 3 % counts[i] : 0; // another rhythm in each band
-    const weights = Array.from({ length: counts[i] }, (_, k) => WEIGHTS[(k + turn) % WEIGHTS.length]);
+    const weights = Array.from({ length: counts[i] }, (_, k) => WEIGHTS[(k + turn) % WEIGHTS.length] ** (across > 3 ? 0.35 : 1)); // many small tiles: nearly equal, so titles fit
     return layoutTiles(counts[i], look, w, b.size, gap, weights).map((t) => ({ ...t, y: t.y + b.at }));
   });
 }
 export const WALL_MAX = 24; // goals in one picture of the whole board: more would be too small to read
+// Too many goals for one picture: current ones, then those with a photo, then the others. The order stays.
+export function forPicture(goals) {
+  if (goals.length <= WALL_MAX) return goals;
+  const rank = (g) => (g.status === 'now' ? 0 : g.photos?.length ? 1 : 2);
+  const keep = new Set([0, 1, 2].flatMap((r) => goals.filter((g) => rank(g) === r)).slice(0, WALL_MAX));
+  return goals.filter((g) => keep.has(g));
+}
 
 /* ---------- tiles ---------- */
 
@@ -159,7 +166,7 @@ const capFor = (n, layout) => (layout === 'single' && n > 1 ? 1 : n === 1 ? 6 : 
 export async function boardTiles(goals, getPhoto, { layout, big, cap, max = MAX_TILES } = {}) {
   const chosen = layout === 'single' ? goals.find((g) => g.id === big) : null;
   const list = (chosen ? [chosen, ...goals.filter((g) => g !== chosen)] : goals).slice(0, max);
-  const most = cap || capFor(list.length, layout), full = Math.min(max, MAX_TILES);
+  const most = cap || capFor(list.length, layout), full = MAX_TILES;
   const found = await Promise.all(list.map(async (g) => {
     const got = await Promise.all((g.photos || []).slice(0, MAX_TILES).map(async (id) => {
       try { return (await getPhoto(id)) || null; } catch { return null; }
@@ -356,7 +363,7 @@ async function wallpaper({ goals, getPhoto, layout, big, width, height, texts, w
   ctx.fillStyle = '#7c1a3f';
   ctx.beginPath(); ctx.arc(W / 2, top + 40 * u, Math.min(W * 0.42, top * 0.86), 0, 7); ctx.fill();
   const rects = whole ? wallTiles(tiles.length, layout, W - 2 * side, H - top - bottom, gap, tiles.length > 15 ? 4 : tiles.length > 6 ? 3 : 2) : layoutTiles(tiles.length, layout, W - 2 * side, H - top - bottom, gap, tiles.map((t) => t.weight));
-  await mosaic(ctx, tiles, rects, { dx: side, dy: top, u, radius: 18 * u, minSize: (tiles.length > 15 ? 30 : 36) * u, captions: true, texts, prints: layout === 'collage' });
+  await mosaic(ctx, tiles, rects, { dx: side, dy: top, u, radius: 18 * u, minSize: (tiles.length > 15 ? 23 : tiles.length > 8 && whole ? 30 : 36) * u, captions: true, texts, prints: layout === 'collage' });
   return toPng(c);
 }
 

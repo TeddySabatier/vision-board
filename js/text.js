@@ -44,7 +44,7 @@ export const T = {
   until: d => `until ${d}`,
   lookTitle: 'How it looks', bigTitle: 'The big photo',
   viewTitle: 'What to show', viewNow: c => `Doing now (${c})`, viewAll: c => `Everything (${c})`, wholeTitle: 'My vision board', wholeShort: 'My board', wholeLabel: 'Photos of all your goals',
-  doing: 'Doing now', isDone: 'Done', wholeMax: (c, all) => `The picture shows the first ${c} of your ${all} goals.`,
+  doing: 'Doing now', isDone: 'Done', wholeMax: (c, all) => `The picture shows ${c} of your ${all} goals: current ones first, then those with a photo.`,
   layouts: { collage: 'Collage', grid: 'Grid', single: 'Big photo' },
   saveTitle: 'Keep it where you can see it',
   saveWallpaper: 'Make my phone background', saveA4: 'Print or save A4',
