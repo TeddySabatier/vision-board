@@ -64,8 +64,14 @@ function star(n, w, h, gap) {
   return [{ x: cx, y: my, w: w - 2 * cx, h: mid }, ...many(up, 'grid', w, th, gap), ...(side ? [...edge(0), ...edge(w - sw)] : []), ...shift(many(down, 'grid', w, bh, gap), 0, my + mid + gap)];
 }
 
-// items: [{ ratio, size }] -> one place per item, in the same order
+// items: [{ ratio, size }] -> one place per item, in the same order.
+// Worked out once, on the proportions of a phone background, then stretched: the same arrangement on every screen, background and page.
+export const BASE = { w: 1008, h: 1692 };
 export function place(template, items, w, h, gap = 0) {
+  const fx = (w + gap) / BASE.w, fy = (h + gap) / BASE.h;
+  return arrange(template, items, BASE.w, BASE.h, 0).map((r) => ({ x: r.x * fx, y: r.y * fy, w: r.w * fx - gap, h: r.h * fy - gap }));
+}
+function arrange(template, items, w, h, gap) {
   const n = items.length;
   if (!n) return [];
   if (n === 1) return [{ x: 0, y: 0, w, h }];
