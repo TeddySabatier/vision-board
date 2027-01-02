@@ -5,23 +5,25 @@ import * as board from './board.js';
 import { saveFile, shareFile, canShareFiles } from './files.js';
 import { h, btn, swap, say, guard } from './ui-dom.js';
 import { openSheet } from './ui-nav.js';
-import { getLayout, getBig, lookChooser } from './ui-board.js';
+import { getLayout, getBig, lookChooser, goalsOf, viewChooser, wallLook } from './ui-board.js';
 
 const framed = () => { try { return !!window.claude || window.self !== window.top; } catch { return true; } };
 
-export function openSave(kind) {
+export function openSave(kind, scope = 'now') {
   openSheet({ title: T.previewTitle[kind], cls: 'preview ' + kind, build(s) {
     let blob = null, url = null, n = 0;
-    const view = h('div', { class: 'view' }), msg = h('p', { role: 'status', class: 'soft' }, T.drawing), look = h('div'), acts = h('div', { class: 'row center' });
+    const view = h('div', { class: 'view' }), msg = h('p', { role: 'status', class: 'soft' }, T.drawing), look = h('div', { class: 'look' }), acts = h('div', { class: 'row center' });
     const name = `vision-board-${kind}-${store.today()}.png`;
     async function draw() {
       const mine = ++n, layout = await getLayout(), big = await getBig();
       msg.hidden = false; msg.textContent = T.drawing; blob = null; buttons();
-      swap(look, lookChooser(layout, big, draw));
+      const whole = scope === 'all', goals = goalsOf(scope);
+      swap(look, store.goals('now').length > 0 && viewChooser(scope, v => { scope = v; draw(); }), whole ? wallLook(layout, draw) : lookChooser(layout, big, draw),
+        whole && goals.length > board.WALL_MAX && h('p', { class: 'soft' }, T.wholeMax(board.WALL_MAX, goals.length)));
       try {
-        const month = new Date(store.today() + 'T12:00').toLocaleDateString(T.locale, { month: 'long', year: 'numeric' });
+        const month = whole ? T.wholeTitle : new Date(store.today() + 'T12:00').toLocaleDateString(T.locale, { month: 'long', year: 'numeric' });
         const size = kind === 'wallpaper' ? board.phoneSize() : { width: 2480, height: 3508 };
-        const b = await board.renderBoard(kind, { goals: store.goals('now'), getPhoto: store.getPhoto, layout, big, month, ...size });
+        const b = await board.renderBoard(kind, { goals, getPhoto: store.getPhoto, layout: whole && layout === 'single' ? 'collage' : layout, big, month, whole, ...size });
         if (mine !== n || !s.el.isConnected) return;
         blob = b; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b);
         swap(view, h('img', { src: url, alt: T.previewAlt })); msg.hidden = true;

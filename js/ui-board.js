@@ -25,6 +25,16 @@ export function lookChooser(layout, big, redraw) {
   return h('div', { class: 'look' }, choices({ label: T.lookTitle, hideLabel: true, cls: 'seg', value: layout, options: board.LAYOUTS.map(v => ({ value: v, label: T.layouts[v] })), onpick: async v => { await setLayout(v); redraw(); } }),
     layout === 'single' && now.length > 1 && choices({ label: T.bigTitle, cls: 'big-pick', value: big, options: now.map(g => ({ value: g.id, label: g.title })), onpick: async v => { await store.setMeta('bigGoal', v).catch(() => {}); redraw(); } }));
 }
+// "now": the goals being worked on. "all": the whole vision board, with the list and what is done.
+let view = null;
+export async function getView() { view ??= await store.getMeta('boardView').catch(() => null); return view === 'all' && hasMore() ? 'all' : 'now'; }
+const everything = () => [...store.goals('now'), ...store.goals('later'), ...store.goals('done')];
+export const goalsOf = v => v === 'all' ? everything() : store.goals('now');
+const hasMore = () => store.goals('later').length + store.goals('done').length > 0;
+export const viewChooser = (v, onpick) => hasMore() && choices({ label: T.viewTitle, hideLabel: true, cls: 'seg view-pick', value: v,
+  options: [{ value: 'now', label: T.viewNow(store.goals('now').length) }, { value: 'all', label: T.viewAll(everything().length) }], onpick });
+const setView = async v => { view = v; await store.setMeta('boardView', v).catch(() => {}); };
+export const wallLook = (layout, redraw) => choices({ label: T.lookTitle, hideLabel: true, cls: 'seg', value: layout === 'grid' ? 'grid' : 'collage', options: ['collage', 'grid'].map(v => ({ value: v, label: T.layouts[v] })), onpick: async v => { await setLayout(v); redraw(); } });
 export async function setLayout(v) { layout = v; await store.setMeta('layout', v).catch(() => {}); }
 
 // What was typed for a new goal waits here, even if the phone closes the app.
@@ -91,12 +101,42 @@ function emptyArt() {
   return s;
 }
 
-function tileEl(t, goal) {
+const saveSection = v => h('section', { class: 'keep' }, h('h2', null, T.saveTitle),
+  h('div', { class: 'pair' }, btn(T.saveWallpaper, { icon: 'phone', onclick: () => openSave('wallpaper', v) }), btn(T.saveA4, { icon: 'print', onclick: () => openSave('a4', v) })));
+
+// The whole board: one wall of photos, as long as it needs to be. Photos load when they come near.
+async function drawWall(root, mine, switcher) {
+  const lay = await getLayout(), goals = everything();
+  const tiles = await board.boardTiles(goals, async id => ({ id, blob: true }), { max: goals.length, cap: goals.length < 4 ? 3 : goals.length < 7 ? 2 : 1 });
+  if (mine !== run) return;
+  const wall = h('div', { class: 'mosaic wall', role: 'group', 'aria-label': T.wholeLabel, 'data-layout': lay === 'grid' ? 'grid' : 'collage' });
+  const byId = new Map(goals.map(g => [g.id, g]));
+  const near = new IntersectionObserver(list => { for (const e of list) {
+    const t = e.target.shown, el = e.target, has = el.querySelector('.photo');
+    if (e.isIntersecting && !has) el.prepend(photo(t.photo.id, byId.get(t.goalId))); else if (!e.isIntersecting && has) has.remove();
+  } }, { rootMargin: '900px 0px' });
+  const els = tiles.map(t => { const el = tileEl(t, byId.get(t.goalId), true); el.shown = t; if (t.photo) near.observe(el); return el; });
+  wall.append(...els);
+  const place = () => {
+    const w = wall.clientWidth; if (!w) return;
+    const across = Math.max(1, Math.min(4, Math.round(w / (rem() * (w > 700 ? 16 : 10))))), side = w / across;
+    const tall = Math.round(els.length / across * side * (across === 1 ? .7 : 1.12));
+    const rects = across === 1 ? els.map((_, i) => ({ x: 0, y: i * (tall / els.length), w, h: tall / els.length - 8 })) : board.wallTiles(els.length, lay, w, tall, 8, across);
+    wall.style.height = tall + 'px';
+    els.forEach((e, i) => { const r = rects[i]; Object.assign(e.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); fitTile(e, r.h); });
+  };
+  ro?.disconnect(); ro = new ResizeObserver(place); ro.observe(wall);
+  swap(root, h('header', { class: 'top' }, h('h1', { tabindex: -1 }, T.wholeShort), btn(T.addGoal, { icon: 'plus', onclick: () => openNew() })),
+    switcher, wall, h('div', { class: 'look' }, wallLook(lay, () => drawBoard(root))), saveSection('all'));
+  place();
+}
+
+function tileEl(t, goal, whole) {
   const tid = t.photo && (t.photo.id || t.photo);
   return h('button', { type: 'button', class: 'tile' + (tid ? '' : ' plain-tile'), 'aria-label': T.openGoal(t.title), tabindex: t.first ? 0 : -1, 'aria-hidden': t.first ? null : 'true',
     'data-k': 'tile' + goal.id + (t.first ? '' : tid), style: tid ? null : { '--tile': t.color, '--tile-ink': inkOn(t.color) }, onclick: () => openGoal(goal.id) },
-    tid && photo(tid, goal), t.first && h('span', { class: 'pin', 'aria-hidden': 'true' }),
-    t.first && h('span', { class: 'strip' }, h('strong', null, t.title), progressLine(goal), tid ? null : h('span', { class: 'add-hint' }, icon('photo'), T.addPhotos)));
+    tid && !whole && photo(tid, goal), t.first && h('span', { class: 'pin', 'aria-hidden': 'true' }),
+    t.first && h('span', { class: 'strip' }, h('strong', null, t.title), whole && goal.status === 'done' ? h('span', { class: 'state' }, icon('check'), T.isDone) : whole && goal.status === 'later' ? null : progressLine(goal) || (whole && h('span', { class: 'state' }, T.doing)), tid || whole ? null : h('span', { class: 'add-hint' }, icon('photo'), T.addPhotos)));
 }
 function inkOn(c) {
   const m = /^#?([\da-f]{6})$/i.exec(c || ''); if (!m) return '#fff';
@@ -135,12 +175,15 @@ export async function drawBoard(root) {
   const now = store.goals('now'), later = store.goals('later'), any = now.length + later.length, done = store.goals('done').length;
   const month = new Date(store.today() + 'T12:00').toLocaleDateString(T.locale, { month: 'long' });
   const over = now.filter(isOver).find(g => !askedLater.has(g.id));
+  const shown = await getView(), switcher = viewChooser(shown, async v => { await setView(v); await drawBoard(root); });
+  if (mine !== run) return;
+  if (shown === 'all') return drawWall(root, mine, switcher);
   if (!now.length) {
     ro?.disconnect();
     swap(root, !any && !done ? h('div', { class: 'welcome' }, emptyArt(), h('h1', { tabindex: -1 }, T.emptyTitle), h('p', null, T.emptyText),
       btn(T.addFirst, { kind: 'main', icon: 'plus', cls: 'huge', onclick: () => openNew() }),
       h('h2', null, T.ideasTitle), h('div', { class: 'ideas' }, T.ideas.map(t => btn(t, { onclick: () => openNew(t) }))))
-      : h('div', { class: 'welcome' }, h('h1', { tabindex: -1 }, done ? T.nextUp(done) : T.pickTitle), h('p', null, done ? (later.length ? T.nextUpText : T.nextUpNew) : T.pickText),
+      : h('div', { class: 'welcome' }, switcher, h('h1', { tabindex: -1 }, done ? T.nextUp(done) : T.pickTitle), h('p', null, done ? (later.length ? T.nextUpText : T.nextUpNew) : T.pickText),
         later.length > 0 && h('ul', { class: 'pickers' }, later.slice(0, 5).map(g => h('li', null, pickRow(g)))),
         h('div', { class: 'row' }, btn(T.addGoal, { icon: 'plus', kind: later.length ? 'plain' : 'main', onclick: () => openNew() }),
           done > 0 && btn(T.seeDone, { icon: 'map', onclick: () => goTab('map') }), later.length > 5 && btn(T.seeAll, { icon: 'list', onclick: () => goTab('goals') }))));
@@ -165,7 +208,7 @@ export async function drawBoard(root) {
   };
   ro?.disconnect(); ro = new ResizeObserver(place); ro.observe(mosaic);
 
-  swap(root, h('header', { class: 'top' }, h('h1', { tabindex: -1 }, month), btn(T.addGoal, { icon: 'plus', onclick: () => openNew() })),
+  swap(root, h('header', { class: 'top' }, h('h1', { tabindex: -1 }, month), btn(T.addGoal, { icon: 'plus', onclick: () => openNew() })), switcher,
     h('div', { class: 'board-cols' },
       h('div', { class: 'col-a' }, over && overCard(over, () => { askedLater.add(over.id); drawBoard(root); }), mosaic,
         !hinted && now.some(g => g.photos.length) && h('div', { class: 'hint' }, h('p', null, T.brighter), btn(T.ok, { kind: 'quiet', onclick: () => guard(async () => { await store.setMeta('brightSeen', true); drawBoard(root); }) })),
@@ -173,8 +216,7 @@ export async function drawBoard(root) {
       h('div', { class: 'col-b' },
         h('h2', null, T.nextTitle), h('div', { class: 'nexts' }, now.map(g => nextRow(g))),
         now.length < 3 && later.length > 0 && btn(T.pickMore, { icon: 'next', onclick: openPick }),
-        h('section', { class: 'keep' }, h('h2', null, T.saveTitle),
-          h('div', { class: 'pair' }, btn(T.saveWallpaper, { icon: 'phone', onclick: () => openSave('wallpaper') }), btn(T.saveA4, { icon: 'print', onclick: () => openSave('a4') }))),
+        saveSection('now'),
         install && h('section', { class: 'keep' }, h('h2', null, T.installTitle), h('p', null, T.installText), installBtn(root)))));
   place();
 }

@@ -324,3 +324,12 @@ summary { min-height: 3rem; display: flex; align-items: center; font-weight: 600
 .told h3, .told textarea { margin: 0; }
 .other { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .8rem; }
 .other p { flex: 1 1 14rem; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.mosaic.wall { height: auto; }
+.wall .strip strong { font-size: .95rem; }
+.wall .plain-tile strong { font-size: 1.1rem; -webkit-line-clamp: 4; }
+.wall .prog { font-size: .85rem; margin-top: .2rem; }
+.state { display: inline-flex; align-items: center; gap: .25rem; margin-top: .15rem; font-size: .85rem; font-weight: 600; color: var(--plum); }
+.state .icon, .state svg { width: 1rem; height: 1rem; }
+.plain-tile .state { color: inherit; }
+.bare .state { display: none; }
+.welcome .view-pick { width: 100%; }
