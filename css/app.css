@@ -333,3 +333,43 @@ summary { min-height: 3rem; display: flex; align-items: center; font-weight: 600
 .plain-tile .state { color: inherit; }
 .bare .state { display: none; }
 .welcome .view-pick { width: 100%; }
+
+/* the board a person makes */
+.mosaic.made { height: auto; aspect-ratio: 1008 / 1692; width: 100%; max-width: 30rem; margin-inline: auto; }
+.made .strip strong { font-size: .95rem; }
+.made .photo { filter: none; }
+.made.edit { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; width: auto; height: min(100cqh, 100cqw * 1692 / 1008); max-width: none; margin: 0; }
+.maker .sheet-body { display: flex; flex-direction: column; flex: 1 0 auto; gap: .7rem; padding-bottom: calc(.8rem + var(--safe)); }
+.maker .sheet-head { flex-wrap: wrap; } .maker .sheet-title { flex: 1 1 5.5rem; }
+.mk-stage { flex: 1 1 auto; min-height: clamp(13rem, 42dvh, 20rem); container-type: size; display: grid; place-items: center; }
+.made .strip { padding: .3rem .5rem; }
+.made.edit .strip strong { font-size: .85rem; }
+.made .mute .strip { display: none; }
+.made.edit .tile { transition: left .28s, top .28s, width .28s, height .28s, opacity .15s; cursor: grab; touch-action: none; }
+.made.edit .tile.held { transition: none; z-index: 5; opacity: .88; cursor: grabbing; box-shadow: 0 8px 0 rgb(43 10 26 / .25); pointer-events: none; }
+.made.edit .tile.over, .made.edit .tile.picked { outline: 4px solid var(--accent); outline-offset: 1px; z-index: 3; }
+.maker .sheet-body { background: var(--ground); padding-top: .8rem; }
+.mk-tools { display: grid; gap: .6rem; grid-template-columns: minmax(0, 1fr); align-content: end; min-height: 10.6rem; flex: none; }
+.mk-said { text-align: center; text-wrap: balance; font-size: .95rem; }
+.mk-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.9rem, 1fr)); gap: .4rem; }
+.mk-row .btn { flex-direction: column; gap: .15rem; padding: .45rem .1rem; font-size: .88rem; min-height: 3.6rem; }
+.mk-row .btn[aria-pressed=true] { background: var(--plum); border-color: var(--plum); color: var(--on-plum); }
+.mk-templates { display: flex; gap: .4rem; overflow-x: auto; padding: 4px 4px .4rem; scrollbar-width: none; }
+.mk-template { position: relative; flex: 1 0 3.7rem; }
+.mk-template input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.mk-template span { display: grid; justify-items: center; gap: .25rem; padding: .4rem .2rem; border: 2px solid var(--edge); border-radius: var(--r); background: var(--surface); font-size: .85rem; font-weight: 600; white-space: nowrap; }
+.mk-template svg { height: 2.5rem; width: 1.5rem; }
+.mk-template rect { fill: var(--plum); } .mk-template .sk1 { fill: var(--accent); } .mk-template .sk2 { fill: var(--edge); }
+.mk-template input:checked + span { background: var(--plum); border-color: var(--plum); color: var(--on-plum); }
+.mk-template input:checked + span rect { fill: var(--on-plum); } .mk-template input:checked + span .sk1 { opacity: .6; } .mk-template input:checked + span .sk2 { opacity: .8; }
+.mk-template input:focus-visible + span { outline: 3px solid var(--plum); outline-offset: 2px; }
+.mk-pick, .mk-pick section { display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); }
+.mk-pick { gap: 1.5rem; }
+.found.small { grid-template-columns: repeat(auto-fill, minmax(min(100%, 6rem), 1fr)); }
+.mk-word { display: grid; place-items: center; height: 100%; padding: .4rem; background: var(--plum); color: var(--on-plum); font-weight: 600; line-height: 1.15; overflow: hidden; overflow-wrap: anywhere; }
+@media (max-height: 30rem) and (min-width: 36rem), (min-width: 56rem) {
+  .maker .sheet-in { max-width: 56rem; }
+  .maker .sheet-body { flex-direction: row; align-items: stretch; }
+  .mk-stage { flex: 1 1 40%; min-height: calc(100dvh - 9rem); } .mk-tools { flex: 1 1 60%; align-content: center; }
+}
+.made .strip, .made .strip strong { min-width: 0; max-width: 100%; }

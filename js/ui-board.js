@@ -7,6 +7,7 @@ import { openSheet, closeSheets, goTab } from './ui-nav.js';
 import { openGoal, nextStep, isOver, isPast, isMet, start, tick, plusOne, finish, overCard, pastRow, periodText } from './ui-goal.js';
 import { rhythmOf } from './rhythm.js';
 import { openSave } from './ui-save.js';
+import { myDesign, madeView, openMaker } from './ui-maker.js';
 
 const askedLater = new Set();
 let layout = null, install = null, ro = null;
@@ -27,12 +28,15 @@ export function lookChooser(layout, big, redraw) {
 }
 // "now": the goals being worked on. "all": the whole vision board, with the list and what is done.
 let view = null;
-export async function getView() { view ??= await store.getMeta('boardView').catch(() => null); return view === 'all' && hasMore() ? 'all' : 'now'; }
+export async function getView() { view ??= await store.getMeta('boardView').catch(() => null); return view === 'mine' && myDesign() ? 'mine' : view === 'all' && hasMore() ? 'all' : 'now'; }
 const everything = () => [...store.goals('now'), ...store.goals('later'), ...store.goals('done')];
-export const goalsOf = v => v === 'all' ? everything() : store.goals('now');
+export const goalsOf = v => v === 'now' ? store.goals('now') : everything();
 const hasMore = () => store.goals('later').length + store.goals('done').length > 0;
-export const viewChooser = (v, onpick) => hasMore() && choices({ label: T.viewTitle, hideLabel: true, cls: 'seg view-pick', value: v,
-  options: [{ value: 'now', label: T.viewNow(store.goals('now').length) }, { value: 'all', label: T.viewAll(everything().length) }], onpick });
+export const viewChooser = (v, onpick) => (hasMore() || myDesign()) && choices({ label: T.viewTitle, hideLabel: true, cls: 'seg view-pick', value: v,
+  options: [{ value: 'now', label: T.viewNow(store.goals('now').length) }, { value: 'all', label: T.viewAll(everything().length) }, ...(myDesign() ? [{ value: 'mine', label: T.viewMine }] : [])], onpick });
+// opens the maker, and shows the result when it closes
+const make = async () => { await setView('mine'); await openMaker(); };
+const makeCard = () => myDesign() ? null : h('section', { class: 'keep' }, h('p', null, T.mkMakeWhy), btn(T.mkMake, { kind: 'main', icon: 'draw', onclick: () => guard(make) }));
 const setView = async v => { view = v; await store.setMeta('boardView', v).catch(() => {}); };
 export const wallLook = (layout, redraw) => choices({ label: T.lookTitle, hideLabel: true, cls: 'seg', value: layout === 'grid' ? 'grid' : 'collage', options: ['collage', 'grid'].map(v => ({ value: v, label: T.layouts[v] })), onpick: async v => { await setLayout(v); redraw(); } });
 export async function setLayout(v) { layout = v; await store.setMeta('layout', v).catch(() => {}); }
@@ -130,7 +134,7 @@ async function drawWall(root, mine, switcher) {
   ro?.disconnect(); ro = new ResizeObserver(place); ro.observe(wall);
   const y = root.querySelector('.wall') ? scrollY : null; // drawn again: stay at the same place
   swap(root, h('header', { class: 'top' }, h('h1', { tabindex: -1 }, T.wholeShort), btn(T.addGoal, { icon: 'plus', onclick: () => openNew() })),
-    switcher, wall, h('div', { class: 'look' }, wallLook(lay, () => drawBoard(root))), saveSection('all'));
+    switcher, wall, h('div', { class: 'look' }, wallLook(lay, () => drawBoard(root))), makeCard(), saveSection('all'));
   place();
   if (y !== null) scrollTo({ top: y, behavior: 'instant' });
 }
@@ -142,7 +146,7 @@ function tileEl(t, goal, whole) {
     tid && !whole && photo(tid, goal), t.first && h('span', { class: 'pin', 'aria-hidden': 'true' }),
     t.first && h('span', { class: 'strip' }, h('strong', null, t.title), whole && goal.status === 'done' ? h('span', { class: 'state' }, icon('check'), T.isDone) : whole && goal.status === 'later' ? null : progressLine(goal) || (whole && h('span', { class: 'state' }, T.doing)), tid || whole ? null : h('span', { class: 'add-hint' }, icon('photo'), T.addPhotos)));
 }
-function inkOn(c) {
+export function inkOn(c) {
   const m = /^#?([\da-f]{6})$/i.exec(c || ''); if (!m) return '#fff';
   const l = [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
   return .2126 * l[0] + .7152 * l[1] + .0722 * l[2] > .179 ? '#2b0a1a' : '#ffffff';
@@ -158,12 +162,12 @@ function progressLine(g) {
   return h('span', { class: 'prog' }, h('span', { class: 'bar' }, fill), h('span', null, text));
 }
 // Titles keep whole words: smaller letters first, and only a very long word is cut.
-function fitTile(e, height) {
+export function fitTile(e, height, least = 14.5) {
   const strip = e.querySelector('.strip'); if (!strip) return;
   const s = strip.querySelector('strong');
   e.classList.remove('tight', 'bare', 'cut'); s.style.fontSize = '';
   const px = parseFloat(getComputedStyle(s).fontSize);
-  for (let k = px; s.scrollWidth > s.clientWidth + 1 && k > 14.5; k -= 1) s.style.fontSize = k - 1 + 'px';
+  for (let k = px; s.scrollWidth > s.clientWidth + 1 && k > least; k -= 1) s.style.fontSize = k - 1 + 'px';
   if (s.scrollWidth > s.clientWidth + 1) e.classList.add('cut');
   const plain = e.matches('.plain-tile'); // words fill these tiles: measure the words themselves
   const room = plain ? [...strip.children].reduce((n, x) => n + x.offsetHeight + 10, -10) : strip.scrollHeight;
@@ -182,16 +186,22 @@ export async function drawBoard(root) {
   const shown = await getView(), switcher = viewChooser(shown, async v => { await setView(v); await drawBoard(root); });
   if (mine !== run) return;
   if (shown === 'all') return drawWall(root, mine, switcher);
+  if (shown === 'mine') {
+    const parts = await madeView();
+    if (mine !== run) return;
+    ro?.disconnect(); near?.disconnect();
+    return swap(root, h('header', { class: 'top' }, h('h1', { tabindex: -1 }, T.mkTitle), btn(T.addGoal, { icon: 'plus', onclick: () => openNew() })), switcher, parts, saveSection('mine'));
+  }
   near?.disconnect();
   if (!now.length) {
     ro?.disconnect();
-    swap(root, !any && !done ? h('div', { class: 'welcome' }, emptyArt(), h('h1', { tabindex: -1 }, T.emptyTitle), h('p', null, T.emptyText),
+    swap(root, !any && !done ? h('div', { class: 'welcome' }, switcher, emptyArt(), h('h1', { tabindex: -1 }, T.emptyTitle), h('p', null, T.emptyText),
       btn(T.addFirst, { kind: 'main', icon: 'plus', cls: 'huge', onclick: () => openNew() }),
-      h('h2', null, T.ideasTitle), h('div', { class: 'ideas' }, T.ideas.map(t => btn(t, { onclick: () => openNew(t) }))))
+      h('h2', null, T.ideasTitle), h('div', { class: 'ideas' }, T.ideas.map(t => btn(t, { onclick: () => openNew(t) }))), makeCard())
       : h('div', { class: 'welcome' }, switcher, h('h1', { tabindex: -1 }, done ? T.nextUp(done) : T.pickTitle), h('p', null, done ? (later.length ? T.nextUpText : T.nextUpNew) : T.pickText),
         later.length > 0 && h('ul', { class: 'pickers' }, later.slice(0, 5).map(g => h('li', null, pickRow(g)))),
         h('div', { class: 'row' }, btn(T.addGoal, { icon: 'plus', kind: later.length ? 'plain' : 'main', onclick: () => openNew() }),
-          done > 0 && btn(T.seeDone, { icon: 'map', onclick: () => goTab('map') }), later.length > 5 && btn(T.seeAll, { icon: 'list', onclick: () => goTab('goals') }))));
+          done > 0 && btn(T.seeDone, { icon: 'map', onclick: () => goTab('map') }), later.length > 5 && btn(T.seeAll, { icon: 'list', onclick: () => goTab('goals') })), makeCard()));
     return;
   }
   const [lay, big, hinted] = await Promise.all([getLayout(), getBig(), store.getMeta('brightSeen').catch(() => true)]);
@@ -221,7 +231,7 @@ export async function drawBoard(root) {
       h('div', { class: 'col-b' },
         h('h2', null, T.nextTitle), h('div', { class: 'nexts' }, now.map(g => nextRow(g))),
         now.length < 3 && later.length > 0 && btn(T.pickMore, { icon: 'next', onclick: openPick }),
-        saveSection('now'),
+        makeCard(), saveSection('now'),
         install && h('section', { class: 'keep' }, h('h2', null, T.installTitle), h('p', null, T.installText), installBtn(root)))));
   place();
 }

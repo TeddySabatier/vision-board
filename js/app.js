@@ -40,7 +40,7 @@ addEventListener('pointerdown', e => {
   tap = { at: e.timeStamp, x: e.clientX, y: e.clientY };
 }, true);
 addEventListener('click', e => {
-  if (!(twice || settling()) || !e.detail || e.target.closest?.('.counter, .page.map, textarea, input:not([type=checkbox])')) return;
+  if (!(twice || settling()) || !e.detail || e.target.closest?.('.counter, .fast, .page.map, textarea, input:not([type=checkbox])')) return;
   e.preventDefault(); e.stopPropagation();
 }, true);
 

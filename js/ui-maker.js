@@ -1,0 +1,269 @@
+// "My board": the board a person makes. Pick pictures, tap a template, shuffle, drag. Every change is saved at once.
+import { T } from './text.js';
+import * as store from './store.js';
+import * as board from './board.js';
+import * as maker from './maker.js';
+import { h, btn, iconBtn, icon, swap, choices, say, guard, photoURL, photoInfo, miniForm } from './ui-dom.js';
+import { openSheet, closeSheets } from './ui-nav.js';
+import { addFiles, openOnline, openDrawings, pickTile } from './ui-photos.js';
+import { openGoal } from './ui-goal.js';
+import { fitTile, inkOn } from './ui-board.js';
+
+const SHAPE = 1008 / 1692; // as on a phone background, so the board looks the same there
+const goalOfPhoto = () => new Map(store.goals().flatMap(g => g.photos.map(p => [p, g])));
+const nameOf = it => it.words || (it.goal ? store.goal(it.goal) : goalOfPhoto().get(it.photo))?.title || '';
+const keyOf = it => it.photo || it.goal || it.words;
+
+// What can be shown now: pictures and goals may have been deleted since.
+function known(design) {
+  if (!design) return null;
+  const owner = goalOfPhoto(), own = new Set(store.madeBoard().photos);
+  return { ...design, items: design.items.filter(i => i.words || (i.photo ? owner.has(i.photo) || own.has(i.photo) : store.goal(i.goal))) };
+}
+export const myDesign = () => { const d = known(store.madeBoard().design); return d?.items.length ? d : null; };
+
+// -> one tile per item, as board.js draws them
+async function tilesOf(design) {
+  const owner = goalOfPhoto(), named = new Set();
+  return Promise.all(design.items.map(async (it, i) => {
+    if (it.words) return { title: it.words, color: board.COLORS[it.color], photo: null, first: true };
+    const g = it.goal ? store.goal(it.goal) : owner.get(it.photo);
+    if (it.goal) { named.add(g.id); return { title: g.title, color: board.COLORS[i % board.COLORS.length], photo: null, first: true, goalId: g.id }; }
+    const first = !!g && design.titles && !named.has(g.id); if (g) named.add(g.id);
+    return { title: g?.title || '', photo: await store.getPhoto(it.photo).catch(() => null), first, goalId: g?.id };
+  }));
+}
+const ratios = design => design.items.map(i => { const p = i.photo && photoInfo(i.photo); return { size: i.size, ratio: p?.w && p?.h ? p.w / p.h : 1.2 }; });
+const loaded = design => Promise.all(design.items.map(i => i.photo && photoURL(i.photo).catch(() => {})));
+
+// For the phone background and the A4 page.
+export async function madePicture() {
+  const d = myDesign(); if (!d) return null;
+  await loaded(d);
+  const shapes = ratios(d);
+  return { design: d, tiles: await tilesOf(d), place: (w, ht, gap) => maker.place(d.template, shapes, w, ht, gap) };
+}
+
+// The tiles on the screen. They are kept from one drawing to the next, so they glide to their new places.
+function canvas(el, { onclick }) {
+  let tiles = new Map(), rects = [];
+  const draw = async (d, picked = -1) => {
+    await loaded(d);
+    const list = await tilesOf(d), next = new Map(), count = new Map();
+    const els = d.items.map((it, i) => {
+      let k = keyOf(it); const c = (count.get(k) || 0) + 1; count.set(k, c); k += '#' + c;
+      const t = list[i], sign = [t.title, t.first, t.color].join('|');
+      let e = tiles.get(k);
+      if (!e || e.sign !== sign) {
+        const pic = it.photo && h('img', { class: 'photo', alt: '', draggable: 'false' });
+        if (pic) photoURL(it.photo).then(u => { if (u) pic.src = u; }).catch(() => {});
+        const fresh = h('button', { type: 'button', class: 'tile' + (it.photo ? '' : ' plain-tile'), style: it.photo ? null : { '--tile': t.color, '--tile-ink': inkOn(t.color) }, onclick: ev => onclick(fresh.at, ev) },
+          pic, t.first && t.title && h('span', { class: 'strip' }, h('strong', null, t.title)));
+        if (e) { for (const k of ['left', 'top', 'width', 'height']) fresh.style[k] = e.style[k]; }
+        e = fresh; e.sign = sign;
+      }
+      e.at = i; e.dataset.k = 'mk' + k; e.setAttribute('aria-label', T.mkTile(t.title || T.mkPicture, i + 1)); next.set(k, e);
+      e.classList.toggle('picked', i === picked); if (picked !== -2) e.setAttribute('aria-pressed', String(i === picked));
+      return e;
+    });
+    const a = document.activeElement?.closest?.('.tile') && el.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+    for (const [k, e] of tiles) if (next.get(k) !== e) e.remove();
+    els.forEach((e, i) => { if (el.children[i] !== e) el.insertBefore(e, el.children[i] || null); });
+    if (a) [...el.children].find(x => x.dataset.k === a)?.focus({ preventScroll: true });
+    tiles = next; el.dataset.layout = d.template === 'collage' || d.template === 'star' ? 'collage' : 'grid';
+    place(d);
+  };
+  const place = d => {
+    const w = el.clientWidth, ht = el.clientHeight; if (!w || !ht) return;
+    const em = parseFloat(getComputedStyle(document.documentElement).fontSize) || 17;
+    rects = maker.place(d.template, ratios(d), w, ht, Math.max(4, w / 56));
+    [...el.children].forEach((e, i) => { const r = rects[i]; if (!r) return; Object.assign(e.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); if (!e.matches('.held')) { fitTile(e, r.h, el.matches('.edit') ? 10.5 : 14.5); e.classList.toggle('mute', !!e.querySelector('.photo') && (r.w < 4.8 * em || r.h < 3.5 * em)); } });
+  };
+  return { draw, place, get rects() { return rects; } };
+}
+
+// The board itself, on the Board page.
+let watch = null;
+export async function madeView() {
+  const d = myDesign(); if (!d) return null;
+  const el = h('div', { class: 'mosaic made', role: 'group', 'aria-label': T.mkTitle });
+  const c = canvas(el, { onclick: i => { const it = d.items[i], g = it.goal ? store.goal(it.goal) : goalOfPhoto().get(it.photo); if (g) openGoal(g.id); else openMaker(); } });
+  await c.draw(d, -2);
+  watch?.disconnect(); watch = new ResizeObserver(() => c.place(d)); watch.observe(el);
+  const on = new Set(d.items.map(i => i.goal || goalOfPhoto().get(i.photo)?.id)), missing = store.goals().filter(g => g.status !== 'done' && !on.has(g.id));
+  const room = maker.MAX_ITEMS - d.items.length;
+  return [el, missing.length > 0 && room > 0 && h('div', { class: 'hint' }, h('p', null, T.mkMissing(missing.length)),
+    btn(T.mkAddThem, { kind: 'quiet', onclick: () => guard(() => store.saveDesign({ ...d, items: [...d.items, ...missing.slice(0, room).map(g => (g.photos[0] ? { photo: g.photos[0], size: 1 } : { goal: g.id, size: 1 }))] })) })),
+  btn(T.mkChange, { icon: 'draw', kind: 'second', cls: 'wide', onclick: () => openMaker() })];
+}
+
+// A small drawing of each template, made by the template itself.
+function sketch(t, n) {
+  const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), count = Math.max(5, Math.min(9, n));
+  s.setAttribute('viewBox', '0 0 48 80'); s.setAttribute('aria-hidden', 'true');
+  maker.place(t, Array.from({ length: count }, (_, i) => ({ ratio: [1.4, .8, 1, 1.3][i % 4], size: [1.7, 1, 1, 1.3][i % 4] })), 48, 80, 2.5).forEach((r, i) => {
+    const e = document.createElementNS(NS, 'rect'); for (const [k, v] of Object.entries({ x: r.x, y: r.y, width: r.w, height: r.h, rx: 1.5, class: 'sk' + i % 3 })) e.setAttribute(k, v); s.append(e);
+  });
+  return s;
+}
+
+let opening = false;
+export async function openMaker() {
+  if (opening || document.querySelector('.sheet.maker')) return;
+  opening = true;
+  try { await open(); } finally { opening = false; }
+}
+async function open() {
+  await store.readyBoard();
+  let d = known(store.madeBoard().design), fresh = false;
+  if (!d) { d = maker.firstBoard(store.goals(), store.madeBoard().photos); fresh = true; }
+  if (fresh && d.items.length) await store.saveDesign(d);
+  openSheet({ title: T.mkTitle, cls: 'maker', closeIcon: 'check', closeLabel: T.mkReady, build(s) {
+    const past = []; let picked = -1, swapping = false, scrolled = 0, saving = Promise.resolve();
+    const el = h('div', { class: 'mosaic made edit', role: 'group', 'aria-label': T.mkTitle });
+    const stage = h('div', { class: 'mk-stage' }, el);
+    const undo = btn(T.undo, { icon: 'undo', kind: 'quiet', cls: 'fast', onclick: () => guard(async () => { const p = past.pop(); if (!p) return; undo.disabled = !past.length; await p.back?.(); set(known(p.d), -1, false); }) });
+    s.head.append(undo);
+    const tools = h('div', { class: 'mk-tools' }), said = h('p', { class: 'mk-said soft', role: 'status' });
+    const c = canvas(el, { onclick: i => tap(i) });
+    const show = async () => {
+      stage.hidden = !d.items.length;
+      bar(); await c.draw(d, picked);
+    };
+    // one change: remembered for Undo, saved at once
+    function set(next, at = -1, keep = true, back = null) {
+      if (!next || next === d) return;
+      if (keep) { past.push({ d, back }); if (past.length > 60) past.shift(); }
+      d = next; picked = at; swapping = false; show();
+      saving = saving.then(() => guard(() => store.saveDesign(d)));
+    }
+    function tap(i) {
+      if (el.dragged) return;
+      if (swapping && picked >= 0) return i === picked ? (swapping = false, show()) : set(maker.swapItems(d, picked, i), i);
+      picked = picked === i ? -1 : i; show();
+    }
+    function bar() {
+      const n = d.items.length, it = d.items[picked];
+      undo.disabled = !past.length;
+      said.textContent = !n ? T.mkEmpty : swapping ? T.mkSwapWith : it ? nameOf(it) || T.mkPicture : past.length ? '' : fresh ? `${T.mkFirst} ${T.mkHint}` : T.mkHint;
+      said.hidden = !said.textContent;
+      const at = tools.querySelector('.mk-templates')?.scrollLeft ?? scrolled; scrolled = at;
+      const big = it && maker.resize(d, picked, 1, c.rects), small = it && maker.resize(d, picked, -1, c.rects);
+      swap(tools, said,
+        it ? h('div', { class: 'mk-row' },
+          btn(T.mkBigger, { icon: 'plus', cls: 'fast', disabled: !big, onclick: () => { const r = maker.resize(d, picked, 1, c.rects); if (r) set(r.d, r.at); } }),
+          btn(T.mkSmaller, { icon: 'minus', cls: 'fast', disabled: !small, onclick: () => { const r = maker.resize(d, picked, -1, c.rects); if (r) set(r.d, r.at); } }),
+          n > 1 && btn(T.mkSwap, { icon: 'repeat', 'aria-pressed': String(swapping), onclick: () => { swapping = !swapping; show(); } }),
+          btn(T.mkOff, { icon: 'close', onclick: () => { const at = picked; set({ ...d, items: d.items.filter((_, k) => k !== at) }); (el.children[Math.min(at, d.items.length - 1)] || tools.querySelector('.btn'))?.focus({ preventScroll: true }); } }))
+          : n > 0 && h('fieldset', { class: 'mk-templates' }, h('legend', { class: 'sr' }, T.mkTemplate), maker.TEMPLATES.map(t => h('label', { class: 'mk-template' },
+            h('input', { type: 'radio', name: 'mk-template', value: t, checked: d.template === t, 'data-k': 'tpl' + t, onchange: () => set({ ...d, template: t }) }), h('span', null, sketch(t, n), T.mkTemplates[t])))),
+        it ? btn(T.mkDone, { icon: 'check', kind: 'second', cls: 'wide', onclick: () => { picked = -1; swapping = false; show(); } }) : h('div', { class: 'mk-row' },
+          btn(T.mkPictures, { icon: 'photo', onclick: pictures }),
+          n > 1 && btn(T.mkShuffle, { icon: 'shuffle', cls: 'fast', onclick: () => set(maker.shuffle(d)) }),
+          n > 1 && btn(T.mkSurprise, { icon: 'first', cls: 'fast', onclick: () => set(maker.surprise(d)) }),
+          n > 0 && btn(T.mkTitles, { icon: 'letters', 'aria-pressed': String(d.titles), onclick: () => set({ ...d, titles: !d.titles }) })));
+      const strip = tools.querySelector('.mk-templates'), on = strip?.querySelector('input:checked')?.parentElement;
+      if (strip) { strip.scrollLeft = at; if (on) { const l = on.offsetLeft - strip.offsetLeft; if (l < at) strip.scrollLeft = l - 30; else if (l + on.offsetWidth > at + strip.clientWidth) strip.scrollLeft = l + on.offsetWidth - strip.clientWidth + 30; } }
+    }
+    drag(el, c, (a, b) => set(maker.swapItems(d, a, b)));
+    el.addEventListener('keydown', e => {
+      const way = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (way && picked >= 0 && d.items[picked + way]) { e.preventDefault(); set(maker.swapItems(d, picked, picked + way), picked + way); }
+    });
+    const pictures = () => openPictures(() => d, next => set(next), (before, back) => { past.push({ d: before, back }); bar(); });
+    const ro = new ResizeObserver(() => c.place(d)); ro.observe(el);
+    // something was deleted elsewhere
+    s.update = () => { const k = known(d); if (k.items.length !== d.items.length) { d = k; picked = -1; show(); } };
+    s.onclose = () => { ro.disconnect(); };
+    s.body.append(stage, tools);
+    show();
+  } });
+}
+
+// Drag a picture onto another: they trade places.
+function drag(el, c, drop) {
+  let from = null, x0 = 0, y0 = 0, over = null, moving = false;
+  const under = e => [...el.children].find(t => { if (t === from) return false; const r = t.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; }) || null;
+  const mark = t => { if (t === over) return; over?.classList.remove('over'); over = t; t?.classList.add('over'); };
+  const stop = () => { from?.classList.remove('held'); if (from) from.style.transform = ''; mark(null); from = null; moving = false; };
+  el.addEventListener('pointerdown', e => {
+    if (from || e.button > 0 || !e.isPrimary) return;
+    from = e.target.closest('.tile'); x0 = e.clientX; y0 = e.clientY; moving = false; el.dragged = false;
+  });
+  el.addEventListener('pointermove', e => {
+    if (!from || !e.isPrimary) return;
+    if (!moving && Math.hypot(e.clientX - x0, e.clientY - y0) < 8) return;
+    if (!moving) { moving = el.dragged = true; from.classList.add('held'); try { from.setPointerCapture(e.pointerId); } catch {} }
+    from.style.transform = `translate(${e.clientX - x0}px, ${e.clientY - y0}px) scale(1.04)`;
+    mark(under(e));
+  });
+  el.addEventListener('pointerup', e => {
+    if (!from) return;
+    const a = from.at, b = moving ? under(e)?.at : null, was = moving;
+    stop();
+    if (b != null) drop(a, b);
+    if (was) setTimeout(() => { el.dragged = false; }, 50); // the click that follows a drag is not a tap
+  });
+  for (const t of ['pointercancel', 'lostpointercapture']) el.addEventListener(t, e => { if (t === 'pointercancel' || (moving && e.target === from)) { stop(); setTimeout(() => { el.dragged = false; }, 50); } /* the picture inside the tile loses the finger when the tile takes it */ });
+  el.addEventListener('dragstart', e => e.preventDefault());
+}
+
+// Which pictures are on the board: tap to put one on or take it off.
+function openPictures(get, set, remember) {
+  openSheet({ title: T.mkPicturesTitle, cls: 'online', build(s) {
+    const box = h('div', { class: 'mk-pick' }), said = h('p', { class: 'sr', role: 'status' });
+    let own = new Set(store.madeBoard().photos);
+    const go = btn(' ', { kind: 'main', icon: 'check', cls: 'wide', k: 'mk-back', onclick: () => closeSheets() });
+    const file = h('input', { type: 'file', accept: 'image/*', multiple: true, class: 'sr', tabindex: -1, 'aria-hidden': 'true', onchange: async () => { const f = [...file.files]; file.value = ''; await addFiles(store.BOARD, f); late(); } });
+    // said last, after "photo added": a full board takes no more
+    const late = () => { const on = new Set(get().items.map(i => i.photo)); if (get().items.length >= maker.MAX_ITEMS && store.madeBoard().photos.some(p => !on.has(p))) setTimeout(() => say(T.mkFullAdded(maker.MAX_ITEMS)), 60); };
+    const has = it => get().items.findIndex(i => keyOf(i) === keyOf(it));
+    const full = () => { if (get().items.length < maker.MAX_ITEMS) return false; say(T.mkFull(maker.MAX_ITEMS)); return true; };
+    const toggle = it => { const d = get(), at = has(it); if (at >= 0) set({ ...d, items: d.items.filter((_, i) => i !== at) }); else if (!full()) set({ ...d, items: [...d.items, { size: 1, ...it }] }); marks(); };
+    let tiles = [];
+    function marks() {
+      for (const [it, t] of tiles) t.number(has(it) + 1);
+      const n = get().items.length; go.querySelector('span').textContent = T.mkBack(n); said.textContent = T.mkOn(n);
+    }
+    const tile = (it, label, content) => { const t = pickTile(content, label); t.b.dataset.k = 'mp' + keyOf(it); t.b.addEventListener('click', () => toggle(it)); tiles.push([it, t]); return t.b; };
+    const pic = (id, label) => { const img = h('img', { alt: '', loading: 'lazy' }); photoURL(id).then(u => { if (u) img.src = u; }).catch(() => {}); return tile({ photo: id }, label, img); };
+    async function remove(id) {
+      const before = get(), at = before.items.findIndex(i => i.photo === id), undo = await store.removePhoto(store.BOARD, id);
+      remember(before, undo); // the Undo of the board brings it back too, also later
+      box.querySelector('.pick')?.focus({ preventScroll: true });
+      say(T.mkDeleted, T.undo, () => guard(async () => {
+        own.add(id); await undo();
+        const now = get();
+        if (at >= 0 && has({ photo: id }) < 0 && now.items.length < maker.MAX_ITEMS) set({ ...now, items: now.items.toSpliced(at, 0, before.items[at]) });
+        if (s.el.isConnected) { draw(); [...box.querySelectorAll('.pick')].find(x => x.dataset.k === 'mp' + id)?.focus({ preventScroll: true }); }
+      }));
+    }
+    function draw() {
+      tiles = [];
+      const mine = store.madeBoard().photos, words = get().items.filter(i => i.words), goals = store.goals();
+      const input = h('input', { type: 'text', id: 'mk-words', maxlength: 60, placeholder: T.mkWordsHint, autocomplete: 'off', enterkeyhint: 'done' });
+      const addWords = () => { const w = input.value.trim(); if (!w) return input.focus(); if (full()) return; const d = get(); if (has({ words: w }) < 0) set({ ...d, items: [...d.items, { words: w, color: d.items.filter(i => i.words).length % 6, size: 1 }] }); input.value = ''; draw(); };
+      swap(box,
+        h('div', { class: 'ways' }, btn(matchMedia('(pointer:coarse)').matches ? T.fromPhone : T.fromDevice, { icon: 'phone', k: 'mk-file', onclick: () => file.click() }),
+          btn(T.findOnline, { icon: 'search', onclick: () => openOnline(store.BOARD, late) }), btn(T.drawn, { icon: 'draw', onclick: () => openDrawings(store.BOARD, late) })),
+        mine.length > 0 && h('section', null, h('h2', null, T.mkOwn), h('ul', { class: 'found' }, mine.map((id, i) => h('li', null, pic(id, T.mkOwnN(i + 1)),
+          btn(T.mkDelete, { kind: 'quiet', icon: 'trash', k: 'mk-del' + id, onclick: () => guard(() => remove(id)) }))))),
+        h('section', null, h('h2', null, T.mkWords), h('p', { class: 'soft' }, T.mkWordsWhy), miniForm({ class: 'quick' }, addWords, h('label', { for: 'mk-words', class: 'sr' }, T.mkWords), input, h('button', { class: 'btn plain' }, icon('plus'), h('span', null, T.mkWordsAdd))),
+          words.length > 0 && h('div', { class: 'row' }, words.map(w => btn(w.words, { icon: 'close', 'aria-label': T.mkWordsOff(w.words), onclick: () => { toggle(w); draw(); } })))),
+        goals.map(g => h('section', null, h('h2', null, g.title), h('ul', { class: 'found small' }, g.photos.length ? g.photos.map((id, i) => h('li', null, pic(id, T.mkGoalPic(g.title, i + 1))))
+          : h('li', null, tile({ goal: g.id }, T.mkGoalTitle(g.title), h('span', { class: 'mk-word' }, g.title)))))));
+      marks();
+    }
+    // pictures just added for the board go on it straight away
+    s.update = () => {
+      const now = store.madeBoard().photos, fresh = now.filter(p => !own.has(p)), gone = own.size + fresh.length !== now.length;
+      if (!fresh.length && !gone) return;
+      own = new Set(now);
+      const d = get(), room = maker.MAX_ITEMS - d.items.length, items = fresh.filter(p => !d.items.some(i => i.photo === p)).slice(0, room).map(photo => ({ photo, size: 1 }));
+      if (items.length) set({ ...d, items: [...d.items, ...items] });
+      draw();
+    };
+    s.body.append(file, said, box); s.foot.append(go);
+    draw();
+  } });
+}
