@@ -3,7 +3,7 @@
 import { cleanGround } from './ground.js';
 import { layoutTiles, wallTiles } from './board.js';
 
-export const TEMPLATES = ['collage', 'single', 'star', 'rows', 'columns', 'grid'];
+export const TEMPLATES = ['collage', 'free', 'single', 'star', 'rows', 'columns', 'grid'];
 export const MAX_ITEMS = 24;
 const SIZED = ['collage', 'rows', 'columns']; // here each picture can have its own size
 const sum = (a) => a.reduce((x, y) => x + y, 0);
@@ -64,10 +64,47 @@ function star(n, w, h, gap) {
   return [{ x: cx, y: my, w: w - 2 * cx, h: mid }, ...many(up, 'grid', w, th, gap), ...(side ? [...edge(0), ...edge(w - sw)] : []), ...shift(many(down, 'grid', w, bh, gap), 0, my + mid + gap)];
 }
 
+// The free template: pictures lie anywhere, turned a little, one over the other.
+// pos: middle (x, y: 0 to 1 of the board), s: size (side of a square of the same area, board width = 1), r: turn in degrees, z: higher lies on top.
+const limit = (v, a, b) => Math.min(b, Math.max(a, v));
+const pseudo = (i) => { const s = Math.sin(i * 91.7 + 17.3) * 43758.5453; return s - Math.floor(s); };
+function spots(items, rnd) {
+  const n = items.length, all = n === 1 ? [{ x: 0, y: 0, w: BASE.w, h: BASE.h }] : many(n, 'collage', BASE.w, BASE.h, 0, items.map(size));
+  return all.map((r, i) => keepIn({ x: (r.x + r.w * (0.5 + (rnd() - 0.5) * 0.16)) / BASE.w, y: (r.y + r.h * (0.5 + (rnd() - 0.5) * 0.16)) / BASE.h,
+    s: limit((Math.sqrt(r.w * r.h) / BASE.w) * 1.1, 0.16, 0.72), r: Math.round((rnd() - 0.5) * 18), z: i }, items[i].ratio));
+}
+const sides = (p, ratio) => { const q = Math.sqrt(limit(ratio || 1, 0.5, 2)); return { w: p.s * BASE.w * q, h: (p.s * BASE.w) / q }; };
+// A picture stays on the board, apart from a narrow edge.
+export function keepIn(p, ratio) {
+  const s = limit(p.s, 0.1, 1.1), { w, h } = sides({ s }, ratio), mx = Math.min(0.5, w / 2 / BASE.w - 0.03), my = Math.min(0.5, h / 2 / BASE.h - 0.02);
+  return { ...p, s, x: limit(p.x, mx, 1 - mx), y: limit(p.y, my, 1 - my), r: ((((p.r + 180) % 360) + 360) % 360) - 180 };
+}
+const top = (items) => Math.max(-1, ...items.map((i) => i.pos?.z ?? -1)) + 1;
+function freely(items) {
+  let n = 0, spare = null; const z = top(items);
+  return items.map((it, i) => it.pos || { ...(spare ??= spots(items, () => pseudo(n++)))[i], z: z + i });
+}
+// Gives every picture its own place, so that later changes to one do not move the others. `ratios`: one per item.
+export const settle = (d, ratios) => (d.template !== 'free' || d.items.every((i) => i.pos) ? d
+  : { ...d, items: freely(d.items.map((i, k) => ({ ...i, ratio: ratios[k] }))).map((pos, k) => ({ ...d.items[k], pos })) });
+export const scatter = (d, ratios, rnd = Math.random) => ({ ...d, items: spots(d.items.map((i, k) => ({ ...i, ratio: ratios[k] })), rnd).map((pos, k) => ({ ...d.items[k], pos })) });
+// change: { dx, dy } in parts of the board, { k } times larger, { turn } in degrees, { front: true | false }
+export function move(d, i, ratio, { dx = 0, dy = 0, k = 1, turn = 0, front }) {
+  const p = d.items[i]?.pos; if (!p) return d;
+  const r = p.r + turn, z = front === undefined ? p.z : front ? top(d.items) : Math.min(...d.items.map((t) => t.pos?.z ?? 0)) - 1;
+  const pos = keepIn({ x: p.x + dx, y: p.y + dy, s: p.s * k, r: Math.abs(r) < 1.5 ? 0 : r, z }, ratio);
+  return { ...d, items: d.items.map((t, n) => (n === i ? { ...t, pos } : t)) };
+}
+export const isTop = (d, i) => d.items.every((t, k) => k === i || (t.pos?.z ?? 0) < (d.items[i].pos?.z ?? 0));
+
 // items: [{ ratio, size }] -> one place per item, in the same order.
 // Worked out once, on the proportions of a phone background, then stretched: the same arrangement on every screen, background and page.
 export const BASE = { w: 1008, h: 1692 };
 export function place(template, items, w, h, gap = 0) {
+  if (template === 'free') {
+    const k = Math.sqrt((w / BASE.w) * (h / BASE.h));
+    return freely(items).map((p, i) => { const t = sides(p, items[i].ratio); return { x: p.x * w - (t.w * k) / 2, y: p.y * h - (t.h * k) / 2, w: t.w * k, h: t.h * k, r: p.r, z: p.z }; });
+  }
   const fx = (w + gap) / BASE.w, fy = (h + gap) / BASE.h;
   return arrange(template, items, BASE.w, BASE.h, 0).map((r) => ({ x: r.x * fx, y: r.y * fy, w: r.w * fx - gap, h: r.h * fy - gap }));
 }
@@ -82,12 +119,13 @@ function arrange(template, items, w, h, gap) {
   return r;
 }
 
-const swapped = (items, a, b) => { const r = [...items]; [r[a], r[b]] = [r[b], r[a]]; return r; };
+const swapped = (items, a, b) => { const r = [...items], put = (it, pos) => { const { pos: _, ...rest } = it; return pos ? { ...rest, pos } : rest; }; r[a] = put(items[b], items[a].pos); r[b] = put(items[a], items[b].pos); return r; };
 // Sizes stay with the picture; only the places change.
 export const swapItems = (d, a, b) => (a === b || !d.items[a] || !d.items[b] ? d : { ...d, items: swapped(d.items, a, b) });
 // Bigger (1) or smaller (-1). Without free sizes, the picture trades places with the next larger or smaller one.
 export function resize(d, i, way, rects) {
   if (!d.items[i]) return null;
+  if (d.template === 'free') { const s = d.items[i].pos?.s; return !s || (way > 0 ? s > 1.05 : s < 0.105) ? null : { d: move(d, i, rects[i] ? rects[i].w / rects[i].h : 1, { k: way > 0 ? 1.2 : 1 / 1.2 }), at: i }; }
   if (SIZED.includes(d.template) && d.items.length > 1) {
     const now = size(d.items[i]), next = Math.min(3, Math.max(0.4, now * (way > 0 ? 1.45 : 1 / 1.45)));
     return Math.abs(next - now) < 0.01 ? null : { d: { ...d, items: d.items.map((it, k) => (k === i ? { ...it, size: next } : it)) }, at: i };
@@ -123,7 +161,7 @@ export const BORDER_COLORS = { white: '#fffafb', cream: '#fff1dc', gold: '#dba93
 export const CORNERS = { square: 0, soft: 18, round: 64 };
 export const TEXTS = { small: 0.86, medium: 1, large: 1.4 };
 // Until a border is chosen, collages are paper prints with a thin white edge, and the other layouts have none.
-export const borderOf = (d) => d.border || { size: d.template === 'collage' || d.template === 'star' ? 'thin' : 'none', color: 'white', corner: 'soft' };
+export const borderOf = (d) => d.border || { size: ['collage', 'star', 'free'].includes(d.template) ? 'thin' : 'none', color: 'white', corner: 'soft' };
 export function lookOf(d) {
   const b = borderOf(d);
   return { edge: BORDERS[b.size], color: BORDER_COLORS[b.color], radius: CORNERS[b.corner], all: !!d.border, text: TEXTS[d.text] || 1 }; // all: word tiles get the chosen border too
@@ -138,7 +176,7 @@ export function cleanDesign(d) {
   if (!d || typeof d !== 'object' || !Array.isArray(d.items)) return null;
   const s = (x, n) => (typeof x === 'string' ? x.slice(0, n) : '');
   const items = d.items.filter((i) => i && typeof i === 'object').map((i) => {
-    const z = Number(i.size), base = { size: z >= 0.4 && z <= 3 ? z : 1 };
+    const z = Number(i.size), p = i.pos, base = { size: z >= 0.4 && z <= 3 ? z : 1, ...(p && [p.x, p.y, p.s, p.r, p.z].every(Number.isFinite) && { pos: { x: limit(p.x, 0, 1), y: limit(p.y, 0, 1), s: limit(p.s, 0.1, 1.1), r: limit(p.r, -180, 180), z: limit(p.z, -1e6, 1e6) } }) };
     if (s(i.photo, 64)) return { photo: s(i.photo, 64), ...base };
     if (s(i.goal, 64)) return { goal: s(i.goal, 64), ...base };
     const words = s(i.words, 80).trim();
