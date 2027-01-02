@@ -43,7 +43,7 @@ export async function madePicture() {
   const d = myDesign(); if (!d) return null;
   await loaded(d);
   const shapes = ratios(d);
-  return { design: d, ground: { bg: d.bg || DEFAULT, photo: d.bg?.photo ? await store.getPhoto(d.bg.photo).catch(() => null) : null }, tiles: await tilesOf(d), place: (w, ht, gap) => maker.place(d.template, shapes, w, ht, gap) };
+  return { design: d, look: maker.lookOf(d), ground: { bg: d.bg || DEFAULT, photo: d.bg?.photo ? await store.getPhoto(d.bg.photo).catch(() => null) : null }, tiles: await tilesOf(d), place: (w, ht, gap) => maker.place(d.template, shapes, w, ht, gap) };
 }
 
 // one opened photo is kept: the same background is drawn many times
@@ -95,8 +95,22 @@ function canvas(el, { onclick }) {
     paint(d);
     const w = el.clientWidth, ht = el.clientHeight; if (!w || !ht) return;
     const em = parseFloat(getComputedStyle(document.documentElement).fontSize) || 17;
+    const look = maker.lookOf(d), px = frame.clientWidth / 1080, edge = look.edge * px;
+    for (const [k, v] of Object.entries({ '--bw': edge + 'px', '--bw-plain': (look.all ? edge : 0) + 'px', '--bc': look.color, '--br': look.radius * px + 'px', '--tf': look.text })) el.style.setProperty(k, v);
     rects = maker.place(d.template, ratios(d), w, ht, Math.max(4, w * roomOf(d.bg).gap / 1080));
-    [...el.children].forEach((e, i) => { const r = rects[i]; if (!r) return; Object.assign(e.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); if (!e.matches('.held')) { fitTile(e, r.h, el.matches('.edit') ? 10.5 : 14.5); e.classList.toggle('mute', !!e.querySelector('.photo') && (r.w < 4.8 * em || r.h < 3.5 * em)); } });
+    [...el.children].forEach((e, i) => { const r = rects[i]; if (!r) return; Object.assign(e.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); if (!e.matches('.held')) label(e, r, edge, look.text, em); });
+  };
+  const label = (e, r, edge, text, em) => {
+    const photo = !!e.querySelector('.photo'), strong = e.querySelector('strong'), w = r.w - 2 * edge, ht = r.h - 2 * edge; if (!strong) return;
+    const room = photo ? 24 : 10, try1 = size => {
+      e.style.setProperty('--tf', size);
+      const small = photo && (w < 4.4 * em * size || ht < 3.3 * em * size); e.classList.toggle('mute', small); if (small) return false; // too small to be read
+      fitTile(e, ht, (el.matches('.edit') ? 10.5 : 14.5) * Math.min(1, size));
+      const lines = Math.floor((ht - room) / (parseFloat(getComputedStyle(strong).fontSize) * 1.2)); // whole lines only
+      strong.style.webkitLineClamp = Math.max(1, Math.min(photo ? 2 : 6, lines));
+      return strong.scrollHeight <= strong.clientHeight + 3;
+    };
+    if (!try1(text) && text > 1) try1(1); // large letters only where the title fits
   };
   return { frame, draw, place, get rects() { return rects; } };
 }
@@ -175,14 +189,14 @@ async function open() {
           btn(T.mkSmaller, { icon: 'minus', cls: 'fast', disabled: !small, onclick: () => { const r = maker.resize(d, picked, -1, c.rects); if (r) set(r.d, r.at); } }),
           n > 1 && btn(T.mkSwap, { icon: 'repeat', 'aria-pressed': String(swapping), onclick: () => { swapping = !swapping; show(); } }),
           btn(T.mkOff, { icon: 'close', onclick: async () => { const at = picked; await set({ ...d, items: d.items.filter((_, k) => k !== at) }); (el.children[Math.min(at, d.items.length - 1)] || tools.querySelector('.btn'))?.focus({ preventScroll: true }); } }),
-          !it.words && btn(T.mkTitles, { icon: 'letters', cls: 'fast', 'aria-pressed': String(d.titles), onclick: () => set({ ...d, titles: !d.titles }, picked) }))
+          btn(T.mkText, { icon: 'letters', onclick: () => openStyle(() => d, next => set(next, picked), 'text') }))
           : n > 0 && h('fieldset', { class: 'mk-templates' }, h('legend', { class: 'sr' }, T.mkTemplate), maker.TEMPLATES.map(t => h('label', { class: 'mk-template fast' },
             h('input', { type: 'radio', name: 'mk-template', value: t, checked: d.template === t, 'data-k': 'tpl' + t, onchange: () => set({ ...d, template: t }) }), h('span', null, sketch(t, n), T.mkTemplates[t])))),
         it ? btn(T.mkDone, { icon: 'check', kind: 'second', cls: 'wide', onclick: () => { picked = -1; swapping = false; show(); } }) : h('div', { class: 'mk-row' },
           btn(T.mkPictures, { icon: 'photo', onclick: pictures }),
           n > 1 && btn(T.mkShuffle, { icon: 'shuffle', cls: 'fast', onclick: () => set(maker.shuffle(d)) }),
           n > 1 && btn(T.mkSurprise, { icon: 'first', cls: 'fast', onclick: () => set(maker.surprise(d)) }),
-          n > 0 && btn(T.mkGround, { icon: 'fill', onclick: () => openGround(() => d, next => set(next)) })));
+          n > 0 && btn(T.mkStyle, { icon: 'fill', onclick: () => openStyle(() => d, next => set(next)) })));
       const strip = tools.querySelector('.mk-templates'), on = strip?.querySelector('input:checked')?.parentElement;
       if (strip) { strip.scrollLeft = at; if (on) { const l = on.offsetLeft - strip.offsetLeft; if (l < at) strip.scrollLeft = l - 30; else if (l + on.offsetWidth > at + strip.clientWidth) strip.scrollLeft = l + on.offsetWidth - strip.clientWidth + 30; } }
     }
@@ -290,36 +304,60 @@ function openPictures(get, set, remember) {
   } });
 }
 
-// The background: a colour, a pattern or a photo. The board stays in sight, so the effect is seen at once.
-function openGround(get, set) {
-  openSheet({ title: T.mkGroundTitle, cls: 'ground', build(s) {
-    const el = h('div', { class: 'mosaic made', inert: true }), c = canvas(el, { onclick() {} }), box = h('div', { class: 'mk-pick' }), look = h('div', { class: 'mk-look' }, c.frame);
+// How the board looks: background, border, text. The board stays in sight, so the effect is seen at once.
+function openStyle(get, set, tab = 'ground') {
+  openSheet({ title: T.mkStyle, cls: 'ground', build(s) {
+    const el = h('div', { class: 'mosaic made', inert: true }), c = canvas(el, { onclick() {} }), box = h('div', { class: 'mk-pick' }), mini = h('div', { class: 'mk-mini' }, c.frame), look = h('div', { class: 'mk-look' }, mini);
     const now = () => get().bg || { ...DEFAULT, airy: true };
-    const seen = () => ({ ...get(), bg: now() });
+    const seen = () => ({ ...get(), bg: tab === 'ground' ? now() : get().bg });
     const put = bg => { set({ ...get(), bg: { ...now(), ...bg } }); draw(); };
     const file = h('input', { type: 'file', accept: 'image/*', class: 'sr', tabindex: -1, 'aria-hidden': 'true', onchange: async () => { const f = [...file.files]; file.value = ''; const id = await addFiles(store.BOARD, f); if (id) put({ photo: id }); } });
     const swatch = (group, value, label, on, look, pick) => h('label', { class: 'mk-swatch fast' }, h('input', { type: 'radio', name: group, value, checked: on, 'aria-label': label, 'data-k': group + value, onchange: pick }), h('span', null, look, h('span', { class: 'mk-name' }, label)));
     const chip = (color, pattern) => { const e = h('canvas', { width: 180, height: 120, 'aria-hidden': 'true' }), x = e.getContext('2d'); x.scale(.5, .5); drawGround(x, { color, pattern }, 360, 240, { sunY: 150 }); return e; };
+    const edge = b => { const d = get(), was = maker.borderOf(d); set({ ...d, border: { ...was, ...(was.size === 'none' && !b.size ? { size: 'thin' } : {}), ...b } }); draw(); };
+    const opts = (o, names) => Object.keys(o).map(value => ({ value, label: names[value] }));
+    const tabs = h('div', { class: 'mk-tabs' });
+    const SIDES = {
+      ground: groundTab,
+      border() {
+        const b = maker.borderOf(get());
+        return [choices({ label: T.mkBorderSize, cls: 'fast', options: opts(maker.BORDERS, T.mkBorders), value: b.size, onpick: size => edge({ size }) }),
+          h('fieldset', { class: 'mk-swatches' }, h('legend', null, T.mkBorderColor), Object.entries(maker.BORDER_COLORS).map(([k, v]) => swatch('mk-edge', k, T.mkBorderColors[k], b.size !== 'none' && b.color === k, h('i', { style: { background: v } }), () => edge({ color: k })))),
+          choices({ label: T.mkCorners, cls: 'fast', options: opts(maker.CORNERS, T.mkCornerNames), value: b.corner, onpick: corner => edge({ size: b.size, corner }) })];
+      },
+      text() {
+        const d = get();
+        return [choices({ label: T.mkTextSize, cls: 'fast', options: [{ value: 'none', label: T.mkTexts.none }, ...opts(maker.TEXTS, T.mkTexts)], value: d.titles ? d.text || 'medium' : 'none', onpick: v => { set({ ...get(), titles: v !== 'none', ...(v !== 'none' && { text: v }) }); draw(); } }),
+          h('p', { class: 'soft' }, T.mkTextWhy)];
+      },
+    };
     function draw() {
-      const bg = now(), photos = [...store.madeBoard().photos.map(id => [id, T.mkOwn]), ...store.goals().flatMap(g => g.photos.map(id => [id, g.title]))], plain = !bg.photo;
       c.draw(seen(), -2);
-      swap(box,
+      swap(tabs, choices({ label: T.mkStyle, hideLabel: true, cls: 'fast', options: opts(SIDES, T.mkTabs), value: tab, onpick: v => { tab = v; draw(); if (!s.scroll.matches('.loose')) s.scroll.scrollTo({ top: 0 }); } }));
+      random.hidden = tab === 'text';
+      swap(box, SIDES[tab]());
+    }
+    function groundTab() {
+      const bg = now(), photos = [...store.madeBoard().photos.map(id => [id, T.mkOwn]), ...store.goals().flatMap(g => g.photos.map(id => [id, g.title]))], plain = !bg.photo;
+      return [
         h('fieldset', { class: 'mk-swatches' }, h('legend', null, T.mkColor), GROUNDS.map(k => swatch('mk-color', k, T.mkColors[k], plain && bg.color === k, h('i', { style: { background: toneOf(k)[0] } }), () => put({ color: k, photo: undefined })))),
         h('fieldset', { class: 'mk-swatches' }, h('legend', null, T.mkPattern), PATTERNS.map(k => swatch('mk-pattern', k, T.mkPatterns[k], plain && bg.pattern === k, chip(bg.color, k), () => put({ pattern: k, photo: undefined })))),
         h('label', { class: 'step' }, h('input', { type: 'checkbox', class: 'tick', checked: !!bg.airy, 'data-k': 'mk-airy', onchange: e => put({ airy: e.target.checked }) }), h('span', null, T.mkAiry)),
         h('section', null, h('h2', null, T.mkPhotoGround),
           h('div', { class: 'two' }, btn(matchMedia('(pointer:coarse)').matches ? T.fromPhone : T.fromDevice, { icon: 'phone', k: 'mk-gfile', onclick: () => file.click() }), btn(T.findOnline, { icon: 'search', onclick: () => openOnline(store.BOARD, id => put({ photo: id })) })),
           bg.photo && h('label', { class: 'step' }, h('input', { type: 'checkbox', class: 'tick', checked: bg.soft, 'data-k': 'mk-soft', onchange: e => put({ soft: e.target.checked }) }), h('span', null, T.mkSoft)),
-          photos.length > 0 && h('ul', { class: 'found small' }, photos.map(([id, title], i) => { const img = h('img', { alt: '', loading: 'lazy' }); photoURL(id).then(u => { if (u) img.src = u; }).catch(() => {}); const t = pickTile(img, T.mkUseGround(title, i + 1)); t.b.dataset.k = 'mg' + id; t.number(bg.photo === id ? '\u2713' : 0); t.b.addEventListener('click', () => put({ photo: bg.photo === id ? undefined : id })); return h('li', null, t.b); })))); 
+          photos.length > 0 && h('ul', { class: 'found small' }, photos.map(([id, title], i) => { const img = h('img', { alt: '', loading: 'lazy' }); photoURL(id).then(u => { if (u) img.src = u; }).catch(() => {}); const t = pickTile(img, T.mkUseGround(title, i + 1)); t.b.dataset.k = 'mg' + id; t.number(bg.photo === id ? '\u2713' : 0); t.b.addEventListener('click', () => put({ photo: bg.photo === id ? undefined : id })); return h('li', null, t.b); })))];
     }
     const ro = new ResizeObserver(() => {
+      mini.style.setProperty('--k', mini.clientHeight / c.frame.offsetHeight || 1); // a small copy of the real board: borders and letters keep their proportions
       c.place(seen());
       // the preview stays in sight under the title, unless little room would be left for the choices
       const top = s.head.offsetHeight, used = top + look.offsetHeight + s.foot.offsetHeight;
       s.scroll.style.setProperty('--top', top + 'px'); s.scroll.classList.toggle('loose', used > innerHeight * .68 && !matchMedia('(max-height: 30rem) and (min-width: 36rem)').matches);
-    }); ro.observe(el); ro.observe(s.head); s.onclose = () => ro.disconnect();
-    s.head.append(btn(T.mkRandom, { icon: 'shuffle', kind: 'quiet', cls: 'fast', onclick: () => { set({ ...get(), bg: randomGround(now()) }); draw(); } }));
-    s.body.append(file, look, box);
+    }); ro.observe(el); ro.observe(mini); ro.observe(s.head); s.onclose = () => ro.disconnect();
+    const random = btn(T.mkRandom, { icon: 'shuffle', kind: 'quiet', cls: 'fast', onclick: () => { set({ ...get(), ...(tab === 'border' ? { border: maker.randomBorder(get().border) } : { bg: randomGround(now()) }) }); draw(); } });
+    s.head.append(random);
+    look.append(tabs); s.body.append(file, look, box);
     s.foot.append(btn(T.mkGroundDone, { kind: 'main', icon: 'check', cls: 'wide', onclick: () => closeSheets() }));
     draw();
   } });

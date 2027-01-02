@@ -117,6 +117,23 @@ export function firstBoard(goals, own = []) {
   const seen = new Set(), all = [...items, ...extra.slice(0, Math.max(0, 12 - items.length))].filter((i) => { const k = i.photo || i.goal; if (seen.has(k)) return false; seen.add(k); return true; });
   return { template: 'collage', titles: true, items: all.slice(0, MAX_ITEMS).map((it, i) => ({ ...it, size: i % 5 === 0 ? 1.7 : 1 })) };
 }
+// The border and the text. Lengths are for a board 1080 wide.
+export const BORDERS = { none: 0, thin: 11, thick: 36 };
+export const BORDER_COLORS = { white: '#fffafb', cream: '#fff1dc', gold: '#dba93a', pink: '#ffb3c4', sage: '#b9d0b5', sky: '#a9cbe8', plum: '#6d1233', black: '#232025' };
+export const CORNERS = { square: 0, soft: 18, round: 64 };
+export const TEXTS = { small: 0.86, medium: 1, large: 1.4 };
+// Until a border is chosen, collages are paper prints with a thin white edge, and the other layouts have none.
+export const borderOf = (d) => d.border || { size: d.template === 'collage' || d.template === 'star' ? 'thin' : 'none', color: 'white', corner: 'soft' };
+export function lookOf(d) {
+  const b = borderOf(d);
+  return { edge: BORDERS[b.size], color: BORDER_COLORS[b.color], radius: CORNERS[b.corner], all: !!d.border, text: TEXTS[d.text] || 1 }; // all: word tiles get the chosen border too
+}
+export function randomBorder(now, rnd = Math.random) {
+  const one = (o, not) => { const l = Object.keys(o).filter((k) => k !== not); return l[Math.floor(rnd() * l.length)]; };
+  return { size: rnd() < 0.5 ? 'thin' : 'thick', color: one(BORDER_COLORS, now?.color), corner: one(CORNERS) };
+}
+const oneOf = (o, v, other) => (typeof v === 'string' && Object.hasOwn(o, v) ? v : other);
+const cleanBorder = (b) => (b && typeof b === 'object' && !Array.isArray(b) ? { size: oneOf(BORDERS, b.size, 'thin'), color: oneOf(BORDER_COLORS, b.color, 'white'), corner: oneOf(CORNERS, b.corner, 'soft') } : null);
 // Accepts only what we know how to draw.
 export function cleanDesign(d) {
   if (!d || typeof d !== 'object' || !Array.isArray(d.items)) return null;
@@ -128,5 +145,6 @@ export function cleanDesign(d) {
     const words = s(i.words, 80).trim();
     return words ? { words, color: Math.max(0, Math.floor(Number(i.color) || 0)) % 6, ...base } : null;
   }).filter(Boolean).slice(0, MAX_ITEMS);
-  return { template: TEMPLATES.includes(d.template) ? d.template : 'collage', titles: d.titles !== false, items, ...(cleanGround(d.bg) && { bg: cleanGround(d.bg) }) };
+  return { template: TEMPLATES.includes(d.template) ? d.template : 'collage', titles: d.titles !== false, items, ...(cleanGround(d.bg) && { bg: cleanGround(d.bg) }), ...(cleanBorder(d.border) && { border: cleanBorder(d.border) }),
+    ...(['small', 'large'].includes(d.text) && { text: d.text }) };
 }
