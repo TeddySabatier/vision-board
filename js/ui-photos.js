@@ -76,14 +76,14 @@ function picker(s, goalId, { onadd, failed, depth = () => 1 }) {
       })), 0);
     } };
 }
-function pickTile(img, label) {
+export function pickTile(img, label) {
   const mark = h('span', { class: 'mark' }, icon('plus'));
   const b = h('button', { type: 'button', class: 'pick', 'aria-label': label, 'aria-pressed': 'false' }, img, mark);
   return { b, number(n) { b.classList.toggle('on', !!n); b.setAttribute('aria-pressed', String(!!n)); swap(mark, n ? h('b', null, String(n)) : icon('plus')); } };
 }
 
 export function openOnline(goalId, onadd) {
-  const g = store.goal(goalId);
+  const g = goalId === store.BOARD ? { title: '', note: '', vision: '' } : store.goal(goalId);
   openSheet({ title: T.onlineTitle, cls: 'online', build(s) {
     let ctl = null, page = 1, query = '';
     const grid = h('ul', { class: 'found' }), msg = h('div', { class: 'found-msg', role: 'status' }), more = h('div', { class: 'row center' });

@@ -1,11 +1,11 @@
 // Change VERSION here and in js/version.js each time any file of the app changes: phones then fetch the new one.
-const VERSION = '8';
+const VERSION = '9';
 const CACHE = 'vision-board-' + VERSION;
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/map.css',
   'fonts/gabarito-latin-wght-normal.woff2', 'fonts/gabarito-latin-ext-wght-normal.woff2',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-192.png', 'icons/maskable-512.png',
-  ...['app', 'version', 'text', 'ui-dom', 'ui-nav', 'ui-board', 'ui-goal', 'ui-goals', 'ui-map', 'ui-photos', 'ui-save', 'ui-slice', 'map', 'rhythm', 'store', 'slice', 'photos', 'board', 'files'].map(n => `js/${n}.js`),
+  ...['app', 'version', 'text', 'maker', 'ui-maker', 'ui-dom', 'ui-nav', 'ui-board', 'ui-goal', 'ui-goals', 'ui-map', 'ui-photos', 'ui-save', 'ui-slice', 'map', 'rhythm', 'store', 'slice', 'photos', 'board', 'files'].map(n => `js/${n}.js`),
 ];
 
 // ?v= so that no server in between can hand out a file of the version before

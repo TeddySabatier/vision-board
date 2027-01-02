@@ -1,5 +1,7 @@
 // All app data: goals in memory (mirrored to IndexedDB), photos and settings read on demand.
 // Every change goes through commit(): written in one transaction first, shown only once it is saved.
+import { cleanDesign } from './maker.js';
+
 const DB = 'vision-board', STORES = ['goals', 'photos', 'meta'];
 const MAX_NOW = 3, DAY = 864e5;
 export const KEEP_DAYS = 30; // a deleted goal can come back for this long
@@ -45,7 +47,14 @@ function cleanRepeat(r) {
   const months = [1, 3, 6].includes(r.months) ? r.months : isDate(r.until) ? null : 1; // a chosen length: counted from the start day
   return { times: Math.min(times, 31), per: r.per, until: isDate(r.until) ? r.until : addMonths(today(), months), ...(months && { months }) };
 }
+// The board a person makes is kept beside the goals, never shown as one. It owns the pictures that belong to no goal.
+export const BOARD = 'board';
+function cleanBoard(g) {
+  return { id: BOARD, title: BOARD, status: BOARD, steps: [], log: [], repeat: null, createdAt: '', design: cleanDesign(g.design),
+    photos: [...new Set((Array.isArray(g.photos) ? g.photos : []).filter((p) => typeof p === 'string'))] };
+}
 function cleanGoal(g) {
+  if (g.id === BOARD) return cleanBoard(g);
   const title = str(g.title, 300).trim();
   if (!title) throw fail('title');
   const date = (x) => (isDate(x) ? x : null);
@@ -347,6 +356,11 @@ export const endRepeat = (id, { again, until } = {}) => locked(async () => {
   return { done: done && copy(done), goal: next && copy(next) };
 });
 
+// ---------- the board a person makes ----------
+export const madeBoard = () => { const g = cache.get(BOARD); return g ? copy(g) : cleanBoard({}); };
+export const saveDesign = (design) => locked(() => commit({ put: [cleanBoard({ ...cache.get(BOARD), design })] }));
+export const readyBoard = () => locked(async () => { if (!cache.has(BOARD)) await commit({ put: [cleanBoard({})] }); });
+
 // ---------- photos ----------
 export const addPhoto = (goalId, { blob, w, h, credit = null }) => locked(async () => {
   const g = need(goalId);
@@ -384,11 +398,11 @@ async function toBase64(blob) {
   return btoa(s);
 }
 export const exportBackup = () => locked(async () => {
-  const savedAt = new Date().toISOString(), all = goals();
-  const head = JSON.stringify({ app: DB, version: 1, savedAt, goals: all });
+  const savedAt = new Date().toISOString(), all = goals(), mine = cache.get(BOARD);
+  const head = JSON.stringify({ app: DB, version: 1, savedAt, goals: all, ...(mine && { board: { design: mine.design, photos: mine.photos } }) });
   const parts = [head.slice(0, -1), ',"photos":['];
   let first = true;
-  for (const id of new Set(all.flatMap((g) => g.photos))) {
+  for (const id of new Set([...all, ...(mine ? [mine] : [])].flatMap((g) => g.photos))) {
     const p = await read('photos', 'get', id);
     if (!p) continue;
     const { blob, ...rest } = p;
@@ -410,7 +424,7 @@ async function replaceAll(all, photos, lastBackup) {
   changed();
 }
 export async function readBackup(file) {
-  let savedAt, newGoals, newPhotos;
+  let savedAt, newGoals, newPhotos, newBoard = null;
   try {
     const data = JSON.parse(await file.text());
     const list = (x) => { if (!Array.isArray(x) || !x.every(obj)) throw 0; return x; };
@@ -425,12 +439,13 @@ export async function readBackup(file) {
     ids(list(data.goals));
     let now = 0;
     newGoals = data.goals.map((raw) => {
-      if (!['later', 'now', 'done'].includes(raw.status)) throw 0;
+      if (!['later', 'now', 'done'].includes(raw.status) || raw.id === BOARD) throw 0;
       const { deletedOn, ...live } = cleanGoal(raw), g = live;
       g.photos = g.photos.filter((p) => photoIds.has(p));
       if (g.status === 'now' && ++now > MAX_NOW) Object.assign(g, { status: 'later', startedAt: null });
       return g;
     });
+    if (obj(data.board)) { newBoard = cleanBoard(data.board); newBoard.photos = newBoard.photos.filter((p) => photoIds.has(p)); }
     newPhotos = data.photos.map((p) => {
       if (typeof p.data !== 'string' || !p.data) throw 0;
       const bytes = Uint8Array.from(atob(p.data), (c) => c.charCodeAt(0));
@@ -447,7 +462,7 @@ export async function readBackup(file) {
       for (const p of await read('photos', 'getAll')) oldPhotos.push({ ...p, blob: new Blob([await p.blob.arrayBuffer()], { type: p.blob.type }) });
       const waiting = old.filter((g) => g.deletedOn && !ids.has(g.id)), has = new Set(newPhotos.map((p) => p.id));
       const theirs = new Set(waiting.flatMap((g) => g.photos));
-      await replaceAll([...newGoals, ...waiting], [...newPhotos, ...oldPhotos.filter((p) => theirs.has(p.id) && !has.has(p.id))], savedAt);
+      await replaceAll([...newGoals, ...(newBoard ? [newBoard] : []), ...waiting], [...newPhotos, ...oldPhotos.filter((p) => theirs.has(p.id) && !has.has(p.id))], savedAt);
       return () => locked(() => replaceAll(old, oldPhotos, last));
     }),
   };
