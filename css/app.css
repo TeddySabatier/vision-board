@@ -403,3 +403,5 @@ summary { min-height: 3rem; display: flex; align-items: center; font-weight: 600
   .mk-look { align-self: start; margin: 0; border: 0; } .mk-mini { height: calc(100dvh - 12.5rem); min-height: 7rem; }
   .ground .sheet-in { scroll-padding-block: 5rem 6rem; }
 }
+.mk-one { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.3rem, 1fr)); } .mk-one .btn:last-child { grid-column-end: span 2; }
+.mk-pick p .icon { vertical-align: -.35rem; }

@@ -49,7 +49,7 @@ export const T = {
   mkTitle: 'My board', mkMake: 'Make my own board', mkMakeWhy: 'Choose your pictures, pick a layout, and move things around.', mkChange: 'Change my board', mkReady: 'Done', mkPicture: 'Picture',
   mkTile: (t, i) => `${t}, place ${i}`, mkHint: 'Drag pictures to swap them. Tap one to change it.', mkEmpty: 'Choose some pictures to begin.', mkSwapWith: 'Now tap the picture to swap with.',
   mkFirst: 'Here is a first board from your goals.', mkTemplate: 'Layout', mkTemplates: { collage: 'Collage', single: 'Big photo', star: 'Centre', rows: 'Rows', columns: 'Columns', grid: 'Grid' },
-  mkPictures: 'Pictures', mkShuffle: 'Shuffle', mkSurprise: 'Surprise', mkBigger: 'Bigger', mkSmaller: 'Smaller', mkSwap: 'Swap', mkOff: 'Take off', mkDone: 'OK', mkText: 'Text',
+  mkPictures: 'Pictures', mkShuffle: 'Shuffle', mkSurprise: 'Surprise', mkBigger: 'Bigger', mkSmaller: 'Smaller', mkSwap: 'Swap', mkOff: 'Take off', mkDone: 'OK', mkText: 'Text', mkReplace: 'Change', mkReplaceTitle: 'Change this picture', mkReplaceWhy: 'This sign: already on your board. The two pictures trade places.', mkReplaceSwap: t => `${t}, already on the board: trade places`,
   mkPicturesTitle: 'Pictures on my board', mkBack: c => `Back to my board (${c})`, mkOn: c => `${c} on the board.`, mkFull: m => `A board holds up to ${m} pictures. Take one off first.`,
   mkFullAdded: m => `Kept under “Only for the board”. Your board already holds ${m} pictures: take one off to put it on.`,
   mkOwn: 'Only for the board', mkOwnN: i => `Board picture ${i}`, mkDelete: 'Delete', mkDeleted: 'Picture deleted.', mkGoalPic: (t, i) => `${t}, photo ${i}`, mkGoalTitle: t => `Title: ${t}`,

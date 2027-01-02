@@ -82,15 +82,16 @@ export function pickTile(img, label) {
   return { b, number(n) { b.classList.toggle('on', !!n); b.setAttribute('aria-pressed', String(!!n)); swap(mark, n ? h('b', null, String(n)) : icon('plus')); } };
 }
 
-export function openOnline(goalId, onadd) {
+// extra: pages under this one to leave too
+export function openOnline(goalId, onadd, extra = 0) {
   const g = goalId === store.BOARD ? { title: '', note: '', vision: '' } : store.goal(goalId);
   openSheet({ title: T.onlineTitle, cls: 'online', build(s) {
     let ctl = null, page = 1, query = '';
     const grid = h('ul', { class: 'found' }), msg = h('div', { class: 'found-msg', role: 'status' }), more = h('div', { class: 'row center' });
     const words = photos.keywords(g);
     const input = h('input', { type: 'search', id: 'photo-q', value: Array.isArray(words) ? words.join(' ') : words || '', autocomplete: 'off', enterkeyhint: 'search' });
-    const fail = code => swap(msg, h('p', null, T.onlineErr[code] || T.onlineErr.blocked), btn(T.drawn, { icon: 'draw', onclick: () => openDrawings(goalId, onadd, () => box.count() ? 1 : 2) }));
-    const box = picker(s, goalId, { onadd, failed: (e, n) => n > 1 ? T.someNotAdded(n) : T.onlineErr[e?.code] || T.onlineErr.download });
+    const fail = code => swap(msg, h('p', null, T.onlineErr[code] || T.onlineErr.blocked), btn(T.drawn, { icon: 'draw', onclick: () => openDrawings(goalId, onadd, () => (box.count() ? 1 : 2) + extra) }));
+    const box = picker(s, goalId, { onadd, failed: (e, n) => n > 1 ? T.someNotAdded(n) : T.onlineErr[e?.code] || T.onlineErr.download, depth: () => 1 + extra });
     async function run(next) {
       ctl?.abort(); const mine = ctl = new AbortController();
       if (!next) { page = 1; query = input.value.trim(); grid.replaceChildren(); }
